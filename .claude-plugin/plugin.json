@@ -1,0 +1,17 @@
+{
+  "name": "specialone0007-skills",
+  "version": "0.1.0",
+  "description": "Furkan Reha's agent skills for daily engineering work, released one at a time.",
+  "author": {
+    "name": "Furkan Reha",
+    "url": "https://github.com/specialone0007"
+  },
+  "homepage": "https://github.com/specialone0007/skills",
+  "repository": "https://github.com/specialone0007/skills",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "engineering"
+  ]
+}

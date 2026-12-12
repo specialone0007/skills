@@ -1,0 +1,21 @@
+{
+  "name": "specialone0007",
+  "owner": {
+    "name": "Furkan Reha",
+    "url": "https://github.com/specialone0007"
+  },
+  "description": "Furkan Reha's agent skills, as an installable Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "specialone0007-skills",
+      "source": "./",
+      "description": "Agent skills for daily engineering work, released one at a time.",
+      "category": "engineering",
+      "keywords": [
+        "skills",
+        "agent-skills",
+        "engineering"
+      ]
+    }
+  ]
+}

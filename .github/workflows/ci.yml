@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate with the Claude Code CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      # A cold npx download of the CLI can take minutes. Cache it on a weekly key:
+      # fast on most runs, and a new CLI release is still picked up within a week.
+      - name: Compute weekly cache key
+        id: week
+        run: echo "key=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_npx
+          key: npx-claude-code-${{ steps.week.outputs.key }}
+          restore-keys: npx-claude-code-
+
+      # The same check the plugin directory runs. It tracks @latest on purpose: if a
+      # CLI release starts failing this, the plugin format moved and the repository
+      # needs attention.
+      - name: Validate marketplace and plugin manifests
+        run: npx -y @anthropic-ai/claude-code@latest plugin validate ./ --strict
+
+      # Checks every SKILL.md under skills/. It passes while the folder is still empty.
+      - name: Validate skills
+        run: npx -y @anthropic-ai/claude-code@latest plugin validate skills --strict
