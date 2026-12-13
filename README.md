@@ -21,14 +21,6 @@
 
 Works in Claude Code, Codex, Cursor, Copilot CLI and any other agent that reads the [Agent Skills](https://agentskills.io) format.
 
-## Skills
-
-| Skill | What it does | Since |
-| --- | --- | --- |
-| [`tidy-commits`](#tidy-commits) | Regroups a pile of small commits into a few logical ones before a push | [0.1.0](https://github.com/specialone0007/skills/releases/tag/v0.1.0) |
-
-More skills follow, one at a time. Each one gets a row here and its own section below.
-
 ## Install
 
 ```bash
@@ -72,6 +64,20 @@ claude plugin uninstall specialone0007-skills@specialone0007
 ```
 
 </details>
+
+## Available skills
+
+| Skill | What it does | Since |
+| --- | --- | --- |
+| [`tidy-commits`](#tidy-commits) | Regroups a pile of small commits into a few logical ones before a push | [0.1.0](https://github.com/specialone0007/skills/releases/tag/v0.1.0) |
+
+More skills follow, one at a time. Each one gets a row here and its own section below.
+
+What to expect from every one:
+
+- **Used before released.** Every skill here ran on real repositories, mine and my company's, before it was published.
+- **Any repository.** No skill assumes a framework, a language or a folder layout. It reads the conventions from the repository it runs in.
+- **Stated requirements.** If a skill needs a tool on your machine, such as Python or a minimum git version, its section says so.
 
 ## tidy-commits
 
@@ -147,12 +153,6 @@ Python 3.9 or newer and git 2.36 or newer. The per-commit checks run in bash; on
 It works with no setup. A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed under Settings in the skill's [SKILL.md](skills/tidy-commits/SKILL.md), and its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
 
 </details>
-
-## What to expect from every skill
-
-- **Used before released.** Every skill here ran on real repositories, mine and my company's, before it was published.
-- **Any repository.** No skill assumes a framework, a language or a folder layout. It reads the conventions from the repository it runs in.
-- **Stated requirements.** If a skill needs a tool on your machine, such as Python or a minimum git version, its section says so.
 
 ## Tests
 
