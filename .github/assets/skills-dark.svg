@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="180" viewBox="0 0 900 180" role="img" aria-labelledby="t d">
+<title id="t">Where each skill works, from code to merge</title>
+<desc id="d">One line of steps: code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge.</desc>
+<rect x="0.5" y="0.5" width="899" height="179" rx="12" fill="#0d1117" stroke="#3d444d"/>
+<path d="M76 64H824" stroke="#3d444d" stroke-width="2"/>
+<path d="M113.3 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M194.0 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M420.7 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501.3 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M582.0 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M780.7 59l5 5-5 5" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="76.0" cy="64" r="5" fill="#0d1117" stroke="#9198a1" stroke-width="2"/>
+<text x="76.0" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#f0f6fc">code</text>
+<circle cx="156.7" cy="64" r="5" fill="#0d1117" stroke="#9198a1" stroke-width="2"/>
+<text x="156.7" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#f0f6fc">commit</text>
+<rect x="232.3" y="42.0" width="156" height="44" rx="8" fill="#0d1117"/>
+<rect x="232.3" y="42.0" width="156" height="44" rx="8" fill="#3fb950" fill-opacity="0.12" stroke="#3fb950" stroke-width="1.5"/>
+<text x="310.3" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="600" fill="#3fb950">tidy-commits</text>
+<text x="310.3" y="110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#9198a1">regroups them into logical ones</text>
+<text x="310.3" y="130" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#3fb950">available now</text>
+<circle cx="464.0" cy="64" r="5" fill="#0d1117" stroke="#9198a1" stroke-width="2"/>
+<text x="464.0" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#f0f6fc">push</text>
+<circle cx="544.7" cy="64" r="5" fill="#0d1117" stroke="#9198a1" stroke-width="2"/>
+<text x="544.7" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#f0f6fc">pull request</text>
+<rect x="620.3" y="42.0" width="128" height="44" rx="8" fill="#0d1117"/>
+<rect x="620.3" y="42.0" width="128" height="44" rx="8" fill="none" stroke="#7d8590" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="684.3" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="600" fill="#9198a1">pr-critic</text>
+<text x="684.3" y="110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#9198a1">reviews and scores it</text>
+<text x="684.3" y="130" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#9198a1">coming next</text>
+<circle cx="824.0" cy="64" r="5" fill="#0d1117" stroke="#9198a1" stroke-width="2"/>
+<text x="824.0" y="94" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#f0f6fc">merge</text>
+</svg>
