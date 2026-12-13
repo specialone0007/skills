@@ -28,7 +28,7 @@ Works in Claude Code, Codex, Cursor, Copilot CLI and any other agent that reads 
 npx skills add specialone0007/skills
 ```
 
-This uses [skills.sh](https://skills.sh), an open installer for agent skills, and needs Node.js 22.20 or later. It asks which skills and which of your agents to install for, then puts the files in your project, in the agent's own skills folder (`.claude/skills/` for Claude Code), where you can read, edit and commit them.
+This uses [skills.sh](https://skills.sh), an open installer for agent skills, and needs Node.js 22.20 or later. It asks which of your agents to install for, and which skills once a repository holds more than one, then puts the files in your project, in the agent's own skills folder (`.claude/skills/` for Claude Code), where you can read, edit and commit them.
 
 To install for all your projects instead:
 
