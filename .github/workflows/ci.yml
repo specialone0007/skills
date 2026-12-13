@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets a maintainer run the checks on a branch before its pull request exists.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -41,6 +43,35 @@ jobs:
       - name: Validate marketplace and plugin manifests
         run: npx -y @anthropic-ai/claude-code@latest plugin validate ./ --strict
 
-      # Checks every SKILL.md under skills/. It passes while the folder is still empty.
+      # Checks every SKILL.md under skills/.
       - name: Validate skills
         run: npx -y @anthropic-ai/claude-code@latest plugin validate skills --strict
+
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    # The scripts handle paths, line endings and processes, which differ per system,
+    # so every system is tested. Python 3.9 is the oldest version the skills support.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Python 3.9 has no build for the newest Ubuntu runner, so it runs on 24.04.
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.9" }
+          - { os: windows-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    # The Windows run starts a few thousand git processes and takes the longest.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Standard library only, so there is nothing to install.
+      - name: Run the tests
+        run: python -B -m unittest discover -s tests -v

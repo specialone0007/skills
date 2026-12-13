@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tidy Commits"
+  short_description: "Regroup unpushed commits into a few logical ones before a push, content kept byte for byte"
+  default_prompt: "Use $tidy-commits before I push: regroup the commits this push would publish into as few logical, well-named commits as the change needs, check that each new commit builds, keep the content byte for byte, and give me the undo command. Never touch commits that are already pushed."
