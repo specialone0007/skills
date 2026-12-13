@@ -13,8 +13,7 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/assets/skills-narrow-dark.svg">
-    <source media="(prefers-color-scheme: light) and (max-width: 640px)" srcset=".github/assets/skills-narrow-light.svg">
+    <source media="(max-width: 640px)" srcset=".github/assets/skills-narrow.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/skills-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/skills-light.svg">
     <img src=".github/assets/skills-light.svg" alt="Where each skill works, from code to merge: code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge.">
@@ -85,8 +84,7 @@ More skills follow, one at a time. None assumes a framework, a language or a fol
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/assets/tidy-commits-narrow-dark.svg">
-    <source media="(prefers-color-scheme: light) and (max-width: 640px)" srcset=".github/assets/tidy-commits-narrow-light.svg">
+    <source media="(max-width: 640px)" srcset=".github/assets/tidy-commits-narrow.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/tidy-commits-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/tidy-commits-light.svg">
     <img src=".github/assets/tidy-commits-light.svg" alt="tidy-commits: eight small commits such as wip, fix typo and address review become three logical commits, a refactor, a feature and its docs.">
