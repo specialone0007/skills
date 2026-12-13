@@ -13,9 +13,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/tidy-commits-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/tidy-commits-light.svg">
-    <img src=".github/assets/tidy-commits-light.svg" alt="tidy-commits: eight small commits such as wip, fix typo and address review become three logical commits, a refactor, a feature and its docs.">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/skills-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/skills-light.svg">
+    <img src=".github/assets/skills-light.svg" alt="Where each skill works, from code to merge: code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge.">
   </picture>
 </p>
 
@@ -74,6 +74,14 @@ claude plugin uninstall specialone0007-skills@specialone0007
 </details>
 
 ## tidy-commits
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/tidy-commits-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/tidy-commits-light.svg">
+    <img src=".github/assets/tidy-commits-light.svg" alt="tidy-commits: eight small commits such as wip, fix typo and address review become three logical commits, a refactor, a feature and its docs.">
+  </picture>
+</p>
 
 An agent commits often: a step, a fix for the step, a typo, a review round. That is good while working and noisy in the history. Before a push, this skill regroups those commits into a few logical ones, one for each separate reason the change has.
 
