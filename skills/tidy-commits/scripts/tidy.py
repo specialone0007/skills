@@ -461,6 +461,15 @@ def current_branch() -> str:
     return ref[len("refs/heads/"):]
 
 
+NO_COMMITS = "this branch has no commits yet"
+
+
+def head_commit() -> str | None:
+    """The commit the branch points at; None on a branch with no commit yet (a new repository)."""
+    rc, sha, _ = git(["rev-parse", "--verify", "-q", "HEAD^{commit}"])
+    return sha if rc == 0 else None
+
+
 def pick_remote(branch: str) -> str | None:
     """The remote `git push` would use for this branch."""
     rs = remotes()
@@ -1616,6 +1625,8 @@ def validate_plan(plan, base_tree: str, orig: str) -> None:
         for p in paths:
             if p not in changed:
                 raise Stop(f"commit {i + 1} names {p}, which this branch does not change.")
+            if whole.get(p) == i:
+                raise Stop(f'commit {i + 1} lists {p} twice in "paths".')
             if p in whole:
                 raise Stop(f"{p} is taken whole by two commits ({whole[p] + 1} and {i + 1}).")
             whole[p] = i
@@ -1906,10 +1917,12 @@ def inspect(no_fetch: bool = False) -> dict:
     guard_state(notes)
     prune_refs(notes)
     branch = current_branch()
+    orig = head_commit()
+    if not orig:
+        return {"ok": True, "branch": branch, "nothing": f"{NO_COMMITS}; nothing to tidy", "notes": notes}
     preconditions()
     dirty = uncommitted(notes)
     remote = pick_remote(branch)
-    orig = must(["rev-parse", "HEAD"])
     see_remotes(remote, not no_fetch, notes)
     analysis = analyse(branch, remote, orig, notes)
     if analysis.get("nothing"):
@@ -1964,7 +1977,7 @@ def mark(arg: str | None, put_back: bool = False) -> dict:
     branch = current_branch()
     rc, sha, _ = git(["rev-parse", "--verify", "-q", f"{arg or 'HEAD'}^{{commit}}"])
     if rc != 0:
-        raise Stop(f"{arg} is not a commit.")
+        raise Stop(f"{arg} is not a commit." if arg else f"{NO_COMMITS}, so there is nothing to record.")
     if not is_ancestor(sha, "HEAD"):
         raise Stop(f"{arg} is not HEAD or an ancestor of it.")
     every = range_commits(sha) or []
@@ -2003,6 +2016,9 @@ def apply(plan_path: Path, opts: dict) -> dict:
     guard_state(notes)
     prune_refs(notes)
     branch = current_branch()
+    orig = head_commit()
+    if not orig:
+        raise Stop(f"{NO_COMMITS}, so there is nothing to tidy.")
     preconditions()
     uncommitted(notes)
     try:
@@ -2011,7 +2027,6 @@ def apply(plan_path: Path, opts: dict) -> dict:
         raise Stop(f"cannot read {plan_path.as_posix()}: {exc}")
     if not isinstance(plan, dict):
         raise Stop("plan.json must be one JSON object.")
-    orig = must(["rev-parse", "HEAD"])
     if plan.get("orig") != orig:
         raise Stop("the branch moved since inspect; run inspect again and redo the plan.")
     remote = pick_remote(branch)

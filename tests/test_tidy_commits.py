@@ -189,6 +189,15 @@ class InspectTests(Sandbox):
         result = self.inspect()
         self.assertIn("nothing", result)
 
+    def test_a_repository_with_no_commits_has_nothing_to_tidy(self) -> None:
+        self.make_repo()
+        self.write("a.txt", "a\n")
+        self.assertIn("no commits yet", self.inspect()["nothing"])
+        self.assert_stopped(self.tidy("mark"), "no commits yet")
+        plan = self.tmp / "plan.json"
+        plan.write_text(json.dumps({"commits": [{"message": "Add a", "paths": ["a.txt"]}]}), encoding="utf-8")
+        self.assert_stopped(self.tidy("apply", str(plan), "--no-check"), "no commits yet")
+
     def test_lists_only_the_unpushed_commits_oldest_first(self) -> None:
         base = self.pushed_base()
         self.commit("feat: add a", {"a.txt": "a\n"})
@@ -477,6 +486,7 @@ class ApplyTests(Sandbox):
             ("does not change", [{"message": "feat: a", "paths": everything + ["README.md"]}]),
             ("taken whole by two commits", [{"message": "feat: a", "paths": everything},
                                             {"message": "feat: b", "paths": ["a.txt"]}]),
+            ('commit 1 lists a.txt twice in "paths"', [{"message": "feat: a", "paths": everything + ["a.txt"]}]),
             ("a later commit must take the rest", [{"message": "feat: a", "paths": everything,
                                                     "hunks": {"a.txt": [1]}}]),
             ("has no hunk 9", [{"message": "feat: a", "hunks": {"a.txt": [9]}},
