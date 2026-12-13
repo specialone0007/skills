@@ -2,14 +2,13 @@
 
 <p align="center">
   Agent skills for daily engineering work, by <a href="https://www.linkedin.com/in/furkanreha">Furkan Reha</a>.<br>
-  Built for my own repositories, used at my company, released here one at a time.
+  Each one ran daily on real repositories before it was released.
 </p>
 
 <p align="center">
   <a href="https://github.com/specialone0007/skills/actions/workflows/ci.yml"><img src="https://github.com/specialone0007/skills/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/specialone0007/skills/releases/latest"><img src="https://img.shields.io/github/v/release/specialone0007/skills?label=release" alt="Latest release"></a>
+  <a href="https://github.com/specialone0007/skills/releases/latest"><img src="https://img.shields.io/github/v/release/specialone0007/skills?label=release&color=blue" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/specialone0007/skills" alt="MIT license"></a>
-  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/format-Agent%20Skills-blue" alt="Agent Skills format"></a>
 </p>
 
 <p align="center">
@@ -20,7 +19,7 @@
   </picture>
 </p>
 
-Each skill is a plain `SKILL.md` folder in the [Agent Skills](https://agentskills.io) format, so it works in Claude Code, Codex, Cursor, Copilot CLI and any other agent that reads it.
+Works in Claude Code, Codex, Cursor, Copilot CLI and any other agent that reads the [Agent Skills](https://agentskills.io) format.
 
 ## Skills
 
@@ -155,8 +154,17 @@ The scripts that change a repository have a test suite. Every test builds its ow
 python -m unittest discover -s tests -v
 ```
 
-## Feedback and releases
+---
 
-Questions, ideas and cases a skill should handle better are welcome: [open an issue](https://github.com/specialone0007/skills/issues). Changes are listed in [CHANGELOG.md](CHANGELOG.md), and I post each new skill on [LinkedIn](https://www.linkedin.com/in/furkanreha).
+<p align="center">
+  Have a case a skill should handle better, a question or an idea? <a href="https://github.com/specialone0007/skills/issues">Open an issue</a>.
+</p>
 
-<p align="center"><sub>Released under the <a href="LICENSE">MIT license</a>.</sub></p>
+<p align="center">
+  <sub>
+    <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
+    <a href="https://github.com/specialone0007/skills/releases">Releases</a> &nbsp;·&nbsp;
+    <a href="https://www.linkedin.com/in/furkanreha">LinkedIn</a> &nbsp;·&nbsp;
+    <a href="LICENSE">MIT license</a>
+  </sub>
+</p>
