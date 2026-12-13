@@ -2,7 +2,7 @@
 
 <p align="center">
   Agent skills for daily engineering work, by <a href="https://www.linkedin.com/in/furkanreha">Furkan Reha</a>.<br>
-  Each one ran daily on real repositories before it was released.
+  Each one was used every day on real repositories before it was released.
 </p>
 
 <p align="center">
@@ -13,6 +13,8 @@
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/assets/skills-narrow-dark.svg">
+    <source media="(prefers-color-scheme: light) and (max-width: 640px)" srcset=".github/assets/skills-narrow-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/skills-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/skills-light.svg">
     <img src=".github/assets/skills-light.svg" alt="Where each skill works, from code to merge: code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge.">
@@ -27,14 +29,20 @@ Works in Claude Code, Codex, Cursor, Copilot CLI and any other agent that reads 
 npx skills add specialone0007/skills
 ```
 
-This goes through [skills.sh](https://skills.sh) and puts the skill files in your project, in your agent's own skills folder (`.claude/skills/` for Claude Code), where you can read, edit and commit them. Add `-g` to install for all your projects instead, `--list` to see what is available, or `--skill tidy-commits` to take only one.
+This uses [skills.sh](https://skills.sh), an open installer for agent skills, and needs Node.js 22.20 or later. It asks which skills and which of your agents to install for, then puts the files in your project, in the agent's own skills folder (`.claude/skills/` for Claude Code), where you can read, edit and commit them.
+
+To install for all your projects instead:
+
+```bash
+npx skills add specialone0007/skills -g
+```
 
 <details>
-<summary><b>Claude Code plugin</b></summary>
+<summary><b>Install as a Claude Code Plugin Instead</b></summary>
 
 <br>
 
-Use this route instead when Claude Code is your only agent and you want its plugin manager to handle the files. Pick one route per agent: installing both gives you every skill twice.
+Use this route when Claude Code is your only agent and you want its plugin manager to handle the files. Pick one route per agent: installing both gives you every skill twice. Type these inside Claude Code:
 
 ```text
 /plugin marketplace add specialone0007/skills
@@ -44,7 +52,7 @@ Use this route instead when Claude Code is your only agent and you want its plug
 </details>
 
 <details>
-<summary><b>Update or remove</b></summary>
+<summary><b>Update or Remove</b></summary>
 
 <br>
 
@@ -65,24 +73,20 @@ claude plugin uninstall specialone0007-skills@specialone0007
 
 </details>
 
-## Available skills
+## Available Skills
 
-| Skill | What it does | Since |
+| Skill | What It Does | Since |
 | --- | --- | --- |
 | [`tidy-commits`](#tidy-commits) | Regroups a pile of small commits into a few logical ones before a push | [0.1.0](https://github.com/specialone0007/skills/releases/tag/v0.1.0) |
 
-More skills follow, one at a time. Each one gets a row here and its own section below.
+More skills follow, one at a time. None assumes a framework, a language or a folder layout: each reads the conventions from the repository it runs in.
 
-What to expect from every one:
-
-- **Used before released.** Every skill here ran on real repositories, mine and my company's, before it was published.
-- **Any repository.** No skill assumes a framework, a language or a folder layout. It reads the conventions from the repository it runs in.
-- **Stated requirements.** If a skill needs a tool on your machine, such as Python or a minimum git version, its section says so.
-
-## tidy-commits
+## Tidy Commits
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/assets/tidy-commits-narrow-dark.svg">
+    <source media="(prefers-color-scheme: light) and (max-width: 640px)" srcset=".github/assets/tidy-commits-narrow-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/tidy-commits-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/tidy-commits-light.svg">
     <img src=".github/assets/tidy-commits-light.svg" alt="tidy-commits: eight small commits such as wip, fix typo and address review become three logical commits, a refactor, a feature and its docs.">
@@ -91,72 +95,75 @@ What to expect from every one:
 
 An agent commits often: a step, a fix for the step, a typo, a review round. That is good while working and noisy in the history. Before a push, this skill regroups those commits into a few logical ones, one for each separate reason the change has.
 
-The agent reads the diff and decides the grouping and the messages. A bundled script, [`tidy.py`](skills/tidy-commits/scripts/tidy.py), does every git step, so nothing is rebuilt by hand with `reset` or an interactive rebase.
-
 Before this release it ran about 140 times on my own and my company's repositories: more than 1,000 commits became about 400.
 
-### Use it
+It needs Python 3.9 or newer and git 2.36 or newer, and works with no setup.
 
-Ask your agent before a push, in your own words:
+### How It Works
 
-> *"tidy my commits"* · *"clean up these commits before I push"*
+1. **You ask before a push**, in your own words: *"tidy my commits"* or *"clean up these commits before I push"*. The agent also starts the skill without being asked, before any push of two or more commits.
+2. **The agent reads the diff** and decides the grouping and the messages.
+3. **A bundled script does every git step**, so nothing is rebuilt by hand with `reset` or an interactive rebase. The script is [`tidy.py`](skills/tidy-commits/scripts/tidy.py).
+4. **You get a short report and one command to undo the run:**
 
-The skill also tells the agent to run it on its own before it pushes two or more commits. It pushes only when you asked for a push. Otherwise the tidied commits stay local until you say so.
+   > **Tidy Commits: feat/export** — 8 commits became 3; same files, byte for byte; `npm run build` passed on each new commit.
 
-A run reports in plain lines:
+   ```text
+   git update-ref refs/heads/feat/export refs/tidy-backup/feat/export/<time>
+   ```
 
-> **Tidy Commits: feat/export** — 8 unpushed commits; regrouping them into 3.
->
-> **Tidy Commits: feat/export** — 8 commits became 3; same files, byte for byte; `npm run build` passed on each new commit.
-
-The report ends with the command that undoes the run:
-
-```bash
-git update-ref refs/heads/feat/export refs/tidy-backup/feat/export/<time>
-```
+The agent pushes only if you asked for a push. Otherwise the tidied commits stay local until you say so.
 
 When a rewrite would not be safe, for example when some of the commits also belong to another local branch, the run stops, says why, and leaves the branch exactly as it was.
 
-### What the script guarantees
+### What the Script Guarantees
 
-| Guarantee | What it means |
-| --- | --- |
-| **Same&nbsp;content** | The new last commit must hold exactly the files of the old one, or the branch is not moved. |
-| **Folder&nbsp;not&nbsp;touched** | It never changes the working folder or the staging area. Uncommitted work, yours or another agent's, stays as it is. |
-| **Pushed&nbsp;commits&nbsp;stay** | Only commits that are not on the remote yet are regrouped, and never one a tag points at, so it never needs a force push. It looks at the remote again right before it rewrites and once more after the checks have run. |
-| **Others'&nbsp;commits&nbsp;stay** | Commits by another author are never rewritten. |
-| **Each&nbsp;commit&nbsp;checked** | The agent picks the repository's own build or typecheck command, and the script runs it on each new commit in a throwaway checkout, where nothing is left over from the commit checked before. Where no check can run in a fresh checkout, the report says the checks were skipped. |
-| **One&nbsp;command&nbsp;to&nbsp;undo** | Each run prints a restore command and keeps the old commits for 30 days. |
-| **Credit&nbsp;kept** | `Signed-off-by` and `Co-authored-by` lines of the original commits are carried over, or the run stops until the plan says where each one goes. |
-| **No&nbsp;waiting** | A call to the remote never asks for a password, and it is given up on after two minutes. |
+- **Same content.** The last new commit must hold exactly the same files as the last old one, or the branch is not moved.
+- **Your folder is not touched.** It never changes the working folder or the staging area. Uncommitted work, yours or another agent's, stays as it is.
+- **Nothing pushed is rewritten.** Only commits that are not on the remote yet are regrouped, so it never needs a force push. Commits by another author stay as they are too.
+- **Each new commit is checked.** The script runs the repository's build or typecheck command, which the agent picks, on each new commit in a throwaway checkout. If no check can run there, the report says the checks were skipped.
+- **One command to undo.** Each regroup prints an undo command and keeps the old commits for 30 days.
 
 <details>
-<summary><b>What it leaves in your repository</b></summary>
+<summary><b>More Guarantees</b></summary>
+
+<br>
+
+- **Tags.** A commit that a tag points at is never regrouped.
+- **A second look at the remote.** The script looks at the remote again right before it rewrites, and once more after the checks have run.
+- **Clean checks.** Each check starts in a folder with nothing left over from the check before it.
+- **Credit kept.** `Signed-off-by` and `Co-authored-by` lines of the original commits are carried over, or the run stops until the agent says where each one goes.
+- **No waiting.** A call to the remote never asks for a password and ends after two minutes.
+
+</details>
+
+<details>
+<summary><b>What It Leaves in Your Repository</b></summary>
 
 <br>
 
 Everything it keeps is inside `.git`, and nothing is added to your working folder:
 
 - `refs/tidied/<branch>`: a marker that says this branch tip was tidied. A push hook can read it.
-- `refs/tidy-backup/<branch>/<time>`: the old commits, for the restore command. A later run removes the ones older than 30 days.
-- `.git/tidy/` and `.git/tidy-state.json`: the plan, the diff, the state of a run in progress and a log with one line per run. The log goes elsewhere only if you set `tidy.log`.
+- `refs/tidy-backup/<branch>/<time>`: the old commits, for the undo command. A later run removes the ones older than 30 days.
+- `.git/tidy/` and `.git/tidy-state.json`: the agent's grouping plan, the diff, the state of a run in progress and a log with one line per run. The log goes elsewhere only if you set `tidy.log`.
 
 </details>
 
 <details>
-<summary><b>Requirements and settings</b></summary>
+<summary><b>Platforms and Settings</b></summary>
 
 <br>
 
-Python 3.9 or newer and git 2.36 or newer. The per-commit checks run in bash; on Windows that is the bash that comes with Git for Windows. Tested on Linux, macOS and Windows.
+Tested on Linux, macOS and Windows. The per-commit checks run in bash; on Windows that is the bash that comes with Git for Windows.
 
-It works with no setup. A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed under Settings in the skill's [SKILL.md](skills/tidy-commits/SKILL.md), and its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
+A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed under Settings in the skill's [SKILL.md](skills/tidy-commits/SKILL.md), and its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
 
 </details>
 
 ## Tests
 
-The scripts that change a repository have a test suite. Every test builds its own git repository in a temporary folder, and it needs only Python and git. CI runs it on Linux, macOS and Windows.
+Every script that changes a repository is covered by tests, more than 230 so far. Every test builds its own git repository in a temporary folder, so the suite needs only Python and git. CI runs it on Linux, macOS and Windows.
 
 ```bash
 python -m unittest discover -s tests -v
