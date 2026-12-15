@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.2] - 2026-12-15
+
+### Fixed
+
+- `tidy-commits`: on Windows with the system's long-path setting off, a check that left files with a path longer than 260 characters (deep `node_modules` files, say) no longer leaves the temporary checkout behind in the temp folder.
+
 ## [0.1.1] - 2026-12-15
 
 ### Fixed
@@ -33,5 +39,6 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.1.2]: https://github.com/specialone0007/skills/releases/tag/v0.1.2
 [0.1.1]: https://github.com/specialone0007/skills/releases/tag/v0.1.1
 [0.1.0]: https://github.com/specialone0007/skills/releases/tag/v0.1.0

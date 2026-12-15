@@ -950,6 +950,20 @@ def is_link(path: str) -> bool:
         getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def long_form(path: str) -> str:
+    """Windows: the form of a path that may be longer than 260 characters. Without it, where
+    the system's long-path setting is off, a deep file (one inside `node_modules`, say) can
+    be neither listed nor deleted, and the throwaway checkout would stay behind for good."""
+    if os.name != "nt":
+        return path
+    full = os.path.abspath(path)
+    if full.startswith("\\\\?\\"):
+        return full
+    if full.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + full[2:]
+    return "\\\\?\\" + full
+
+
 def same_place(a: str, b: str) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -1004,10 +1018,8 @@ def unlink_shared(path: str) -> None:
         k.SetFileInformationByHandle.restype = ctypes.c_int
         k.SetFileInformationByHandle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
         k.CloseHandle.argtypes = [ctypes.c_void_p]
-        full = os.path.abspath(path)
         # DELETE access, shared with everyone, an existing file, the link itself and not its target.
-        handle = k.CreateFileW(full if full.startswith("\\\\") else "\\\\?\\" + full,
-                               0x00010000, 7, None, 3, 0x02200000, None)
+        handle = k.CreateFileW(long_form(path), 0x00010000, 7, None, 3, 0x02200000, None)
         if not handle or handle == ctypes.c_void_p(-1).value:
             return
         how = ctypes.c_uint32(0x1 | 0x2 | 0x10)  # delete, at once, whatever the read-only mark says
@@ -1045,8 +1057,7 @@ def unmark_link(path: str) -> None:
         k.GetFileAttributesW.argtypes = [ctypes.c_wchar_p]
         k.SetFileAttributesW.restype = ctypes.c_int
         k.SetFileAttributesW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32]
-        full = os.path.abspath(path)
-        full = full if full.startswith("\\\\") else "\\\\?\\" + full
+        full = long_form(path)
         marks = k.GetFileAttributesW(full)
         if marks != 0xFFFFFFFF and marks & stat.FILE_ATTRIBUTE_READONLY:
             k.SetFileAttributesW(full, marks & ~stat.FILE_ATTRIBUTE_READONLY)
@@ -1118,6 +1129,7 @@ def empty_folder(path: str, keep: tuple = ()) -> None:
     what it points at, so the folder is emptied here before git is asked."""
     if is_link(path):
         return
+    path = long_form(path)  # every path below is made from this one
     try:
         os.chmod(path, stat.S_IRWXU)
         with os.scandir(path) as found:
@@ -1136,7 +1148,7 @@ def empty_folder(path: str, keep: tuple = ()) -> None:
 def link_left(path: str) -> bool:
     """Is there still a link anywhere in this folder? A folder that cannot be listed counts
     as one: what cannot be seen cannot be ruled out."""
-    todo = [path]
+    todo = [long_form(path)]
     while todo:
         try:
             with os.scandir(todo.pop()) as found:

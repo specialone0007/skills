@@ -12,6 +12,7 @@ The tests use their own global git config, so the settings of the person running
 
 from __future__ import annotations
 
+import contextlib
 import http.server
 import json
 import os
@@ -27,6 +28,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TIDY = ROOT / "skills" / "tidy-commits" / "scripts" / "tidy.py"
@@ -3035,6 +3037,54 @@ def load_script():
     sys.modules[spec.name] = module  # dataclasses and typing look the module up by name
     spec.loader.exec_module(module)
     return module
+
+
+class LongPathTests(Sandbox):
+    """Windows, with the system's long-path setting off: a file whose full path is longer
+    than 260 characters can be deleted only through the `\\\\?\\` form of its path. A check
+    that installs packages leaves hundreds of such files."""
+
+    @unittest.skipUnless(os.name == "nt", "the 260-character limit is Windows' own")
+    def test_a_checkout_with_paths_past_the_old_limit_is_emptied(self) -> None:
+        tidy = load_script()
+        checkout = self.tmp / "tidy-abcd1234"
+        deep = "\\\\?\\" + str(checkout.joinpath(*["d" * 40] * 7))
+        os.makedirs(deep)
+        with open(deep + "\\file.txt", "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        (checkout / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        self.assertGreater(len(deep), 300)
+
+        def limited(real):
+            # What Windows does where the setting is off.
+            def call(path, *args, **kw):
+                text = os.fspath(path)
+                if len(text) >= 260 and not text.startswith("\\\\?\\"):
+                    raise FileNotFoundError(3, "The system cannot find the path specified", text)
+                return real(path, *args, **kw)
+            return call
+
+        names = ("unlink", "rmdir", "scandir", "chmod", "lstat", "stat")
+        with contextlib.ExitStack() as stack:
+            for name in names:
+                stack.enter_context(mock.patch.object(os, name, limited(getattr(os, name))))
+            self.assertFalse(tidy.link_left(str(checkout)))
+            tidy.empty_folder(str(checkout), keep=(".git",))
+        self.assertEqual([entry.name for entry in checkout.iterdir()], [".git"])
+
+    @unittest.skipUnless(os.name == "nt", "the long form is Windows' own")
+    def test_the_long_form_of_a_drive_a_share_and_a_long_form_path(self) -> None:
+        tidy = load_script()
+        self.assertEqual(tidy.long_form("C:\\Temp\\tidy-abcd1234"), "\\\\?\\C:\\Temp\\tidy-abcd1234")
+        # A temp folder on a network share needs the UNC form, not the drive form.
+        self.assertEqual(tidy.long_form("\\\\server\\share\\Temp\\tidy-abcd1234"),
+                         "\\\\?\\UNC\\server\\share\\Temp\\tidy-abcd1234")
+        for done in ("\\\\?\\C:\\Temp\\tidy-abcd1234", "\\\\?\\UNC\\server\\share\\tidy-abcd1234"):
+            self.assertEqual(tidy.long_form(done), done)
+
+    @unittest.skipIf(os.name == "nt", "elsewhere a path has no 260-character limit")
+    def test_a_path_stays_as_it_is_outside_windows(self) -> None:
+        self.assertEqual(load_script().long_form("tmp/tidy-abcd1234"), "tmp/tidy-abcd1234")
 
 
 class LinkLeftBehindTests(Sandbox):
