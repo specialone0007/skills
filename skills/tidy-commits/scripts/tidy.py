@@ -1018,10 +1018,8 @@ def unlink_shared(path: str) -> None:
         k.SetFileInformationByHandle.restype = ctypes.c_int
         k.SetFileInformationByHandle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
         k.CloseHandle.argtypes = [ctypes.c_void_p]
-        full = os.path.abspath(path)
         # DELETE access, shared with everyone, an existing file, the link itself and not its target.
-        handle = k.CreateFileW(full if full.startswith("\\\\") else "\\\\?\\" + full,
-                               0x00010000, 7, None, 3, 0x02200000, None)
+        handle = k.CreateFileW(long_form(path), 0x00010000, 7, None, 3, 0x02200000, None)
         if not handle or handle == ctypes.c_void_p(-1).value:
             return
         how = ctypes.c_uint32(0x1 | 0x2 | 0x10)  # delete, at once, whatever the read-only mark says
@@ -1059,8 +1057,7 @@ def unmark_link(path: str) -> None:
         k.GetFileAttributesW.argtypes = [ctypes.c_wchar_p]
         k.SetFileAttributesW.restype = ctypes.c_int
         k.SetFileAttributesW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32]
-        full = os.path.abspath(path)
-        full = full if full.startswith("\\\\") else "\\\\?\\" + full
+        full = long_form(path)
         marks = k.GetFileAttributesW(full)
         if marks != 0xFFFFFFFF and marks & stat.FILE_ATTRIBUTE_READONLY:
             k.SetFileAttributesW(full, marks & ~stat.FILE_ATTRIBUTE_READONLY)

@@ -3072,6 +3072,20 @@ class LongPathTests(Sandbox):
             tidy.empty_folder(str(checkout), keep=(".git",))
         self.assertEqual([entry.name for entry in checkout.iterdir()], [".git"])
 
+    @unittest.skipUnless(os.name == "nt", "the long form is Windows' own")
+    def test_the_long_form_of_a_drive_a_share_and_a_long_form_path(self) -> None:
+        tidy = load_script()
+        self.assertEqual(tidy.long_form("C:\\Temp\\tidy-abcd1234"), "\\\\?\\C:\\Temp\\tidy-abcd1234")
+        # A temp folder on a network share needs the UNC form, not the drive form.
+        self.assertEqual(tidy.long_form("\\\\server\\share\\Temp\\tidy-abcd1234"),
+                         "\\\\?\\UNC\\server\\share\\Temp\\tidy-abcd1234")
+        for done in ("\\\\?\\C:\\Temp\\tidy-abcd1234", "\\\\?\\UNC\\server\\share\\tidy-abcd1234"):
+            self.assertEqual(tidy.long_form(done), done)
+
+    @unittest.skipIf(os.name == "nt", "elsewhere a path has no 260-character limit")
+    def test_a_path_stays_as_it_is_outside_windows(self) -> None:
+        self.assertEqual(load_script().long_form("tmp/tidy-abcd1234"), "tmp/tidy-abcd1234")
+
 
 class LinkLeftBehindTests(Sandbox):
     """A link that cannot be removed from the throwaway checkout: git is never asked to
