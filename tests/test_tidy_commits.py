@@ -3178,16 +3178,19 @@ class EarlierRunTests(Sandbox):
              'n=0; while [ ! -e "$TIDY_TEST_GO" ] && [ $n -lt 600 ]; do sleep 0.2; n=$((n+1)); done'],
             cwd=str(self.repo), env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            deadline = time.time() + 60
+            # The state file names the checkout before git has made it, so wait for the
+            # folder's `.git` file, which git writes when it creates the checkout.
+            deadline = time.time() + 120
             checkout = None
-            while time.time() < deadline and not checkout:
+            while time.time() < deadline and not (checkout and (Path(checkout) / ".git").exists()):
                 time.sleep(0.2)
                 try:
                     checkout = json.loads(state.read_text(encoding="utf-8")).get("worktree")
                 except (OSError, ValueError):
                     pass
-            self.assertTrue(checkout and Path(checkout).is_dir(), "the run never reached its check")
-            time.sleep(1)  # the check is running now
+            self.assertTrue(checkout and (Path(checkout) / ".git").exists(),
+                            "the run never reached its check")
+            time.sleep(2)  # the check is running now
             written = json.loads(state.read_text(encoding="utf-8"))
             self.assertEqual(written["pid"], run.pid)
             self.assertTrue(written.get("started"), written)
