@@ -950,6 +950,20 @@ def is_link(path: str) -> bool:
         getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def long_form(path: str) -> str:
+    """Windows: the form of a path that may be longer than 260 characters. Without it, where
+    the system's long-path setting is off, a deep file (one inside `node_modules`, say) can
+    be neither listed nor deleted, and the throwaway checkout would stay behind for good."""
+    if os.name != "nt":
+        return path
+    full = os.path.abspath(path)
+    if full.startswith("\\\\?\\"):
+        return full
+    if full.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + full[2:]
+    return "\\\\?\\" + full
+
+
 def same_place(a: str, b: str) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -1118,6 +1132,7 @@ def empty_folder(path: str, keep: tuple = ()) -> None:
     what it points at, so the folder is emptied here before git is asked."""
     if is_link(path):
         return
+    path = long_form(path)  # every path below is made from this one
     try:
         os.chmod(path, stat.S_IRWXU)
         with os.scandir(path) as found:
@@ -1136,7 +1151,7 @@ def empty_folder(path: str, keep: tuple = ()) -> None:
 def link_left(path: str) -> bool:
     """Is there still a link anywhere in this folder? A folder that cannot be listed counts
     as one: what cannot be seen cannot be ruled out."""
-    todo = [path]
+    todo = [long_form(path)]
     while todo:
         try:
             with os.scandir(todo.pop()) as found:

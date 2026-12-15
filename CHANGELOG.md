@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `tidy-commits`: on Windows with the system's long-path setting off, a check that left files with a path longer than 260 characters (deep `node_modules` files, say) no longer leaves the temporary checkout behind in the temp folder.
+
 ## [0.1.1] - 2026-12-15
 
 ### Fixed
