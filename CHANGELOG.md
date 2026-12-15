@@ -2,6 +2,29 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+
+- `tidy-commits`: on Windows, a read-only folder link (junction) that a check left in the temporary checkout is now removed as a link. Before, git could delete the files it pointed at.
+- `tidy-commits`: a check that deletes the temporary checkout's `.git` file can no longer make the next checkout land on your own folder. The run stops with nothing changed.
+- `tidy-commits`: a stop no longer says commits "already pass the checks" when only their subjects were looked at, and a failed check no longer offers `--no-check` as a way out.
+- `tidy-commits`: subjects that start with `wip`, `fixup`, `tmp` or `oops` count as junk, not only those exact words.
+- `tidy-commits`: the undo command names the new tip, so git refuses it once you have committed on top. Before, it dropped those newer commits without a word.
+- `tidy-commits`: a file name that holds a carriage return (macOS keeps a folder's icon in one) no longer ends the run with "content check failed".
+- `tidy-commits`: where git refuses a folder for its owner, as in a container, the stop passes on git's own message. Before, it said the folder was not a git repository.
+- `tidy-commits`: several runs started at the same moment end in a plain stop that says to run again, not in a raw git error.
+- `tidy-commits`: a state file left by a killed run no longer blocks every later run when its process number has gone to another program.
+
+### Added
+
+- `tidy-commits`: `inspect` names unpushed commits by another author that stay below yours, and gives the line each hunk of a file starts at (`hunkAt`).
+
+### Changed
+
+- `tidy-commits`: a new commit keeps the author of the commits it is made from and the date of the newest one that touched its files. Before, every new commit carried your current name and the time of the run. Where the commits carry more than one author name, the new ones are under your current one and a note says so.
+- `tidy-commits`: `SKILL.md` opens with the short path for a small push, and the settings and the notes on a killed run moved into the skill's `references/` folder, so an agent reads them only when a run needs them.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
@@ -10,4 +33,5 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.1.1]: https://github.com/specialone0007/skills/releases/tag/v0.1.1
 [0.1.0]: https://github.com/specialone0007/skills/releases/tag/v0.1.0

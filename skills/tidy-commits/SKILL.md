@@ -18,6 +18,12 @@ Run it from the repo folder, or pass `--repo <path>`:
 stopped with a reason in `stop`, 1 means an error. Options go before or after the
 subcommand, and `--help` prints the usage.
 
+## A small push
+
+Most runs are this short: `inspect`; if `markable` is true and each commit is
+already one logical change with a subject that says what it does, `mark`; then
+push if the user asked for a push. Everything below is for the rest.
+
 ## Steps
 
 1. **Inspect.** `tidy.py inspect` fetches the push remote, then reports what the
@@ -25,14 +31,20 @@ subcommand, and `--help` prints the usage.
    the foreground with a timeout of 5 minutes or more.
 
    - `commits`: the unpushed commits, oldest first, with their bodies.
-   - `files`: the changed files and their numbered hunks. `diff`: the path of
+   - `files`: the changed files, each with its number of `hunks`. Hunks are
+     numbered from 1 in the order they stand in that file's diff; `hunkAt`
+     lists the line each one starts at in the new file. `diff`: the path of
      the full diff.
-   - `kind`: `own` or `guest` (see Settings). `style`: the rules new subjects
-     follow, and `houseStyle`: recent subjects to copy (see Messages).
+   - `style`: the rules new subjects follow, and `houseStyle`: recent subjects
+     to copy (see Messages).
    - `signoffs`, `coauthors`, `signoffsToPlace`: credit lines the original
      commits carry (see Messages).
    - `untracked`, `uncommitted`: files with work that is in no commit.
-   - `markable`: whether the commits can be recorded as they are.
+   - `markable`: whether the rules allow the commits to be recorded as they
+     are. Whether they are logical is still yours to judge (step 2).
+   - `notes`: anything else the run has to say, for example unpushed commits
+     by another author below yours, which stay as they are and are pushed with
+     yours. Pass the notes on in your report.
    - `plan`: where to write the plan.
 
    What the result asks of you:
@@ -40,8 +52,9 @@ subcommand, and `--help` prints the usage.
    - `nothing`: no unpushed commits, or only a merge commit, so there is
      nothing to tidy.
    - `stop`: a rewrite is not safe. Do what the stop says (`next`, where it has
-     one): run `mark` if the commits already pass, otherwise ask the user,
-     quoting the reason. Never work around a stop. Where it names a `tidy.*`
+     one). Where it offers `mark`, take it only if each commit is already a
+     logical change with a subject that says what it does; otherwise ask the
+     user, quoting the reason. Never work around a stop. Where it names a `tidy.*`
      setting or `--put-back`, quote the command to the user and never run it
      yourself. [references/stops.md](references/stops.md) explains each stop.
    - `untracked` is not empty: each file must be committed first (then inspect
@@ -53,14 +66,14 @@ subcommand, and `--help` prints the usage.
      them alone and name them in your report.
 2. **Read the diff**, then decide.
    - The commits are already logical and `markable` is true: `tidy.py mark`,
-     then go to step 4. `mark` refuses more than 5 commits, and any commit that
-     fails the subject rules, whoever its author, so a pile is never pushed as
-     it is. It records the tip in `refs/tidied/<branch>`, which a push hook or
+     then go to step 4. `markable` only says the rules allow it: `mark` refuses
+     more than 5 commits and any commit that fails the subject rules, whoever
+     its author. It cannot tell that `readme` or `use two` says too little, or
+     that two commits belong together. You can; if so, regroup them. It records the tip in `refs/tidied/<branch>`, which a push hook or
      CI can read, and changes nothing else.
    - Otherwise write `plan.json` at the `plan` path (it is inside `.git`, so it
      can never be committed by accident).
-   - Commits with a `PR Critic round <k>:` line in the body come from the
-     pr-critic skill and follow a rule of their own: read
+   - A commit body with a `PR Critic round <k>:` line: read
      [references/pr-critic.md](references/pr-critic.md) before you decide.
 3. **Apply.** `tidy.py apply <plan.json> --check "<cmd>" [--setup "<cmd>"]`, in
    the foreground with your shell tool's longest timeout.
@@ -72,14 +85,16 @@ subcommand, and `--help` prints the usage.
      runs once. Each check starts clean, and only what `--setup` made carries
      over, so put the install in `--setup` and the build in `--check`.
    - If the checks cannot run in a fresh checkout at all, use `--no-check` and
-     say so in your report.
+     say so in your report. A check that fails on a new commit is never a
+     reason for `--no-check`: regroup.
    - `apply` fetches once more before it rewrites and looks again after the
      checks have run: a push or a tag made meanwhile stops the run with nothing
      changed.
    - A `stop` leaves the branch exactly as it was. Fix the plan and apply once
      more; after a second stop, report to the user.
 4. **Report, and push only if asked.** If the user asked for a push, run
-   `git push` as its own command, then report (see Report format). If they
+   `git push` as its own command (`git push -u <remote> <branch>` for a branch
+   that is not on the remote yet), then report (see Report format). If they
    asked only to tidy, report and stop: the commits stay local until they say
    push.
 
@@ -116,7 +131,7 @@ report that the remote was not fetched.
 - Commits are listed in order. Each one must build on its own, and each one
   must change something: a commit with no files of its own is refused.
 - `"dropTrailers": ["Co-authored-by: ..."]`, next to `commits`, leaves a
-  credit line out. Use it only when the user says so (see Messages).
+  credit line out. Use it only when the user says so.
 
 ## Grouping
 
@@ -165,20 +180,14 @@ Keep what the original bodies carry and still applies: issue references,
 Trailers follow the original commits. Add none they did not carry: no
 co-author or attribution line of your own.
 
-- `Signed-off-by` lines are added to every new commit for you, at the end of
-  the message. Where only some of the original commits carried one, `notes`
-  says so.
-- A `Co-authored-by` line that every original commit carries (`onEvery` in
-  `coauthors`) is added to every new commit for you.
-- A `Co-authored-by` line on only some of them is yours to place: write it in
-  the message of the new commit that holds that person's work. `apply` stops
-  if a line is in no message. Leave one out only when the user says so, by
-  naming it in `dropTrailers`.
-- Other trailers (`Reviewed-by`, `Co-developed-by`, `Change-Id`) are not
-  carried for you: keep them in the messages you write.
+- Added to every new commit for you: `Signed-off-by` lines, and a
+  `Co-authored-by` line that every original commit carries (`onEvery`).
+- Yours to place: a `Co-authored-by` line on only some of them goes in the
+  message of the new commit that holds that person's work, or `apply` stops.
+  Other trailers (`Reviewed-by`, `Change-Id`) are kept the same way.
 
-Read [references/trailers.md](references/trailers.md) when `apply` stops on a
-credit line or `inspect` reports `signoffsToPlace`.
+Read [references/trailers.md](references/trailers.md) when `coauthors` or
+`signoffsToPlace` is not empty, or `apply` stops on a credit line.
 
 ## Never
 
@@ -194,20 +203,12 @@ credit line or `inspect` reports `signoffsToPlace`.
   progress and none is, tell the user the state file path it printed; deleting
   it is theirs to do.
 
-## If a run was killed
-
-Any subcommand finishes or cleans up a run whose process is gone. `tidy.py
-cleanup` does only that. If a run stops because another one started at the same
-moment, run it again.
-
 ## Report format
 
 Each chat line starts `**Tidy Commits: <branch>** —` and says one thing:
 
 ```markdown
-**Tidy Commits: feat/export** — 7 unpushed commits; regrouping them into 3.
 **Tidy Commits: feat/export** — 7 commits became 3; same files, byte for byte; `npm run build` passed on each new commit.
-**Tidy Commits: feat/export** — the 2 commits already pass, so they were marked as they are.
 **Tidy Commits: feat/export** — stopped: some unpushed commits here also belong to other local branches: feat/export-old.
 ```
 
@@ -217,7 +218,8 @@ After a regroup, tell the user, in plain words:
 - that the content check passed (same files, byte for byte);
 - which checks ran on which commit, or that they were skipped and why;
 - any `notes`;
-- how to undo: the `restore` command. The backup ref it names is kept for 30 days.
+- how to undo: the `restore` command. The backup ref it names is kept for 30
+  days, and the command refuses once commits were added on top of the new ones.
 
 Then the result line, always last:
 
@@ -227,31 +229,14 @@ Tidy Commits: <branch> — result: <tidied | marked | nothing to tidy | stopped>
 
 A stop's line ends `· reason: <the stop message's first sentence>`.
 
-## Settings
+## When to read more
 
-All optional, and all the user's: you never set them yourself. When a stop names
-one, quote the command to the user.
+Needs Python 3.9 or newer, git 2.36 or newer, and bash for the checks. Nothing
+below is needed on a normal run.
 
-```bash
-git config --global --add tidy.owner <owner>    # repos under this owner are "own": subjects must be type(scope): subject
-git config --global --add tidy.email <address>  # another author address that counts as the user's
-git config tidy.guest true                      # this repo follows its own house style; the shape of subjects is not checked
-git config --global tidy.log <path>             # one run log for every repo
-git config --add tidy.pointer <branch or glob>  # a deploy pointer moved by force pushes, e.g. build/loadtest
-git config --global tidy.fetchTimeout <seconds> # how long one call to the remote may take (default 120)
-```
-
-An own repo gets the `strict` style. Every other repo is a guest repo, and with
-no setting at all every repo is one: the script reads its style from the
-history, `conventional` when nearly all recent subjects on the default branch
-are `type(scope): subject`, and `house` otherwise.
-
-## Where it runs
-
-- Needs Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
-  Windows the checks run in Git for Windows' own bash, found next to `git`.
-- Plans, the run state and the default log live under `.git/`, so a throwaway
-  cloud session loses them with the session; the chat keeps the report.
-- Read [references/environment.md](references/environment.md) when a stop or a
+- [references/settings.md](references/settings.md): when a stop names a
+  `tidy.*` setting, or the user asks how to adapt the skill. The settings are
+  the user's; you never set one yourself.
+- [references/environment.md](references/environment.md): when a stop or a
   note mentions the clone (shallow, single-branch, partial, a submodule), the
-  network, Windows, commit signing or an environment variable.
+  network, Windows, commit signing, an environment variable or a killed run.
