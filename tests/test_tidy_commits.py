@@ -138,6 +138,15 @@ class Sandbox(unittest.TestCase):
     def refs(self, prefix: str) -> list[str]:
         return [r for r in self.git("for-each-ref", "--format=%(refname)", prefix).split("\n") if r]
 
+    def temp_inside(self) -> Path:
+        """Make the script put its throwaway checkout inside the test's own folder, so a
+        test that cannot have it removed in time leaves nothing in the system's temp folder."""
+        folder = self.tmp / "temp"
+        folder.mkdir(exist_ok=True)
+        for name in ("TMPDIR", "TEMP", "TMP"):
+            self.env[name] = str(folder)
+        return folder
+
     def killed_run(self, **fields) -> None:
         """Leave the state file of a run whose process is gone."""
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -467,6 +476,8 @@ class ApplyTests(Sandbox):
         result = self.inspect()
         big = next(f for f in result["files"] if f["path"] == "big.txt")
         self.assertEqual(big["hunks"], 2)
+        self.assertEqual(big["hunkAt"], [1, 25])  # hunk 1 and hunk 2, by the line each starts at
+        self.assertNotIn("hunkAt", next(f for f in result["files"] if f["path"] == "new.txt"))
         code, applied = self.apply(result, [
             {"message": "fix: change the top", "hunks": {"big.txt": [1]}},
             {"message": "feat: change the bottom and add new", "paths": ["big.txt", "new.txt"]},
@@ -573,9 +584,95 @@ class ApplyTests(Sandbox):
         code, applied = self.apply(self.inspect(), [{"message": "Add a and b", "paths": ["a.txt", "b.txt"]}])
         self.assertEqual(code, 0, applied)
         words = shlex.split(applied["restore"])  # as a shell would read it
-        self.assertEqual(words, ["git", "update-ref", "refs/heads/feat/it's;new", applied["backup"]])
+        self.assertEqual(words, ["git", "update-ref", "refs/heads/feat/it's;new", applied["backup"], self.head()])
         self.git(*words[1:])
         self.assertEqual(self.head(), tip)
+
+    def test_the_undo_command_refuses_once_commits_were_added_after_the_tidy(self) -> None:
+        self.pushed_base()
+        self.commit("Add a", {"a.txt": "a\n"})
+        self.commit("wip", {"b.txt": "b\n"})
+        code, applied = self.apply(self.inspect(), self.ONE)
+        self.assertEqual(code, 0, applied)
+        later = self.commit("Add c", {"c.txt": "c\n"})  # work done after the tidy
+        undo = subprocess.run([GIT, *shlex.split(applied["restore"])[1:]], cwd=str(self.repo), env=self.env,
+                              capture_output=True, text=True)
+        self.assertNotEqual(undo.returncode, 0, undo)
+        self.assertEqual(self.head(), later)
+
+    def dated(self, when: str, subject: str, files: dict, author: str | None = None) -> None:
+        self.env["GIT_AUTHOR_DATE"] = when
+        try:
+            self.commit(subject, files, author=author)
+        finally:
+            del self.env["GIT_AUTHOR_DATE"]
+
+    def test_new_commits_keep_the_author_and_the_newest_date_of_what_they_hold(self) -> None:
+        self.pushed_base()
+        old = "Old Name <me@example.com>"
+        self.dated("1700000000 +0200", "feat: add a", {"a.txt": "a\n"}, old)
+        self.dated("1700000500 +0200", "wip", {"b.txt": "b\n"}, old)
+        self.dated("1700000900 +0200", "fix typo", {"a.txt": "a\nfixed\n"}, old)
+        self.dated("1700000300 +0200", "docs: explain", {"docs/guide.md": "guide\n"}, old)
+        code, applied = self.apply(self.inspect(), [
+            {"message": "feat: add a", "paths": ["a.txt"]},
+            {"message": "feat: add b, with its guide", "paths": ["b.txt", "docs/guide.md"]},
+        ])
+        self.assertEqual(code, 0, applied)
+        shown = self.git("log", "--reverse", "--date=raw", "--format=%an|%ae|%ad|%cn", "origin/main..HEAD")
+        self.assertEqual(shown.split("\n"), ["Old Name|me@example.com|1700000900 +0200|Test User",
+                                             "Old Name|me@example.com|1700000500 +0200|Test User"])
+        self.assertFalse(any("more than one author" in note for note in applied["notes"]), applied)
+
+    def test_a_date_from_the_first_seconds_of_1970_is_kept_too(self) -> None:
+        # git reads a short number as a date only behind an `@`.
+        self.pushed_base()
+        self.dated("@5 +0000", "Add a", {"a.txt": "a\n"})
+        self.dated("@6 +0000", "wip", {"b.txt": "b\n"})
+        code, applied = self.apply(self.inspect(), self.ONE)
+        self.assertEqual(code, 0, applied)
+        self.assertEqual(self.git("log", "-1", "--date=raw", "--format=%ad"), "6 +0000")
+
+    def test_any_other_failure_to_make_the_backup_ref_is_reported_as_git_says_it(self) -> None:
+        self.pushed_base()
+        self.commit("Add a", {"a.txt": "a\n"})
+        tip = self.commit("wip", {"b.txt": "b\n"})
+        result = self.inspect()
+        self.git("update-ref", "refs/tidy-backup/main", tip)  # a ref where the folder would be
+        code, applied = self.apply(result, self.ONE)
+        self.assertEqual(code, 1, applied)
+        self.assertIn("refs/tidy-backup/main", applied["error"])
+        self.assertNotIn("same moment", applied["error"])
+        self.assertEqual(self.head(), tip)
+
+    def test_commits_under_two_names_become_commits_under_the_current_one_with_a_note(self) -> None:
+        self.pushed_base()
+        self.dated("1700000000 +0200", "Add a", {"a.txt": "a\n"}, "Old Name <me@example.com>")
+        self.dated("1700000500 +0200", "wip", {"b.txt": "b\n"})
+        code, applied = self.apply(self.inspect(), self.ONE)
+        self.assertEqual(code, 0, applied)
+        self.assertEqual(self.git("log", "-1", "--date=raw", "--format=%an|%ad"), "Test User|1700000500 +0200")
+        self.assertTrue(any("more than one author name" in note for note in applied["notes"]), applied)
+
+    def test_git_failing_to_lock_the_backup_ref_is_a_stop_not_an_error(self) -> None:
+        # What a run sees when others start at the same moment and hold the lock.
+        self.pushed_base()
+        if self.git("config", "--get", "extensions.refStorage", check=False) not in ("", "files"):
+            self.skipTest("the lock files are those of git's files ref storage")
+        self.commit("Add a", {"a.txt": "a\n"})
+        tip = self.commit("wip", {"b.txt": "b\n"})
+        result = self.inspect()
+        folder = self.repo / ".git" / "refs" / "tidy-backup" / "main"
+        folder.mkdir(parents=True)
+        now = int(time.time())
+        for n in range(30):
+            (folder / f"{now + n}.lock").write_text("", encoding="utf-8")
+        outcome = self.apply(result, self.ONE)
+        stopped = self.assert_stopped(outcome, "started here at the same moment")
+        self.assertIn(".lock", stopped["stop"])  # git's own words are passed on
+        self.assertIn("Run it again.", stopped.get("next", ""))
+        self.assertEqual(self.head(), tip)
+        self.assertFalse((self.repo / ".git" / "tidy-state.json").exists())
 
     def test_two_runs_in_one_second_keep_both_undos(self) -> None:
         base = self.pushed_base()
@@ -1123,7 +1220,8 @@ class BetweenChecksTests(Sandbox):
         outcome = self.apply(self.inspect(), [{"message": "Ignore the built file", "paths": [".gitignore"]},
                                               {"message": "Add the source", "paths": ["src.c"]}],
                              "--check", "test -f built.o || cp src.c built.o")
-        self.assert_stopped(outcome, "new commit 1 `Ignore the built file` fails")
+        stopped = self.assert_stopped(outcome, "new commit 1 `Ignore the built file` fails")
+        self.assertNotIn("--no-check", stopped["stop"])  # a failing check is no reason to skip the checks
         self.assertEqual(self.head(), tip)
 
     def test_what_setup_left_stays_for_every_check(self) -> None:
@@ -1137,7 +1235,15 @@ class BetweenChecksTests(Sandbox):
         self.three()
         result = self.inspect()
         started = time.time()
-        code, applied = self.apply(result, self.THREE, "--check", "sleep 60 & true")
+        # The program waits for a file, so the test can end it; left alone it runs for a minute.
+        done = self.tmp / "done"
+        self.addCleanup(time.sleep, 1.5)  # after the file is there: time for the programs to end
+        self.addCleanup(done.write_text, "", encoding="utf-8")
+        self.env["TIDY_TEST_DONE"] = done.as_posix()
+        self.temp_inside()
+        code, applied = self.apply(
+            result, self.THREE, "--check",
+            '(n=0; while [ ! -e "$TIDY_TEST_DONE" ] && [ $n -lt 300 ]; do sleep 0.2; n=$((n+1)); done) & true')
         self.assertEqual(code, 0, applied)
         self.assertLess(time.time() - started, 45)
 
@@ -1213,6 +1319,55 @@ class BetweenChecksTests(Sandbox):
         self.assertFalse(os.access(locked, os.W_OK), "the file outside lost its read-only mark")
         self.assertEqual(len(self.git("worktree", "list").split("\n")), 1)
         self.assertFalse(any("could not be removed" in note for note in applied["notes"]), applied)
+
+    @unittest.skipUnless(os.name == "nt", "a junction is a Windows folder link")
+    def test_a_read_only_junction_a_check_left_is_removed_and_never_followed(self) -> None:
+        # Neither unlink nor rmdir removes a junction marked read-only, and git's own removal
+        # of a checkout deletes what a junction points at.
+        self.pushed_base()
+        outside = self.tmp / "outside"
+        (outside / "deep").mkdir(parents=True)
+        (outside / "data.txt").write_text("keep\n", encoding="utf-8")
+        (outside / "deep" / "more.txt").write_text("keep\n", encoding="utf-8")
+        self.commit("Add a", {"a.txt": "a\n", ".gitignore": "linked/\n"})
+        self.commit("wip", {"b.txt": "b\n"})
+        linker = self.tmp / "link.py"
+        linker.write_text(
+            "import ctypes, os, _winapi\n"
+            "_winapi.CreateJunction(os.environ['TIDY_TEST_OUTSIDE'], 'linked')\n"
+            "k = ctypes.windll.kernel32\n"
+            "k.GetFileAttributesW.restype = ctypes.c_uint32\n"
+            "assert k.SetFileAttributesW('linked', k.GetFileAttributesW('linked') | 1)\n",
+            encoding="utf-8")
+        self.env.update(TIDY_TEST_PY=sys.executable, TIDY_TEST_OUTSIDE=str(outside), TIDY_TEST_LINKER=str(linker))
+        code, applied = self.apply(self.inspect(), [{"message": "Add a", "paths": ["a.txt", ".gitignore"]},
+                                                    {"message": "Add b", "paths": ["b.txt"]}],
+                                   "--check", 'test ! -e linked && "$TIDY_TEST_PY" "$TIDY_TEST_LINKER" '
+                                              "&& test -e linked/data.txt")
+        self.assertEqual(code, 0, applied)
+        self.assertEqual(len(applied["checks"]), 3)
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["data.txt", "deep"])
+        self.assertTrue((outside / "deep" / "more.txt").exists())
+        self.assertEqual(len(self.git("worktree", "list").split("\n")), 1)
+        self.assertFalse(any("could not be removed" in note or "holds a link" in note for note in applied["notes"]),
+                         applied)
+
+    def test_a_check_that_deletes_the_checkouts_git_file_never_reaches_the_real_folder(self) -> None:
+        # With the temp folder inside the repository, git would find the real repository from
+        # a checkout that lost its `.git` file, and a forced checkout would land there.
+        self.three()
+        temp = self.repo / ".tmp"
+        temp.mkdir()
+        self.env.update(TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp))
+        self.write("a.txt", "a\nmine, not committed\n")
+        tip = self.head()
+        outcome = self.apply(self.inspect(), self.THREE, "--check", "rm -f .git; true")
+        self.assert_stopped(outcome, "no longer a checkout of its own")
+        self.assertEqual(self.head(), tip)
+        self.assertEqual(self.git("symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual((self.repo / "a.txt").read_text(encoding="utf-8"), "a\nmine, not committed\n")
+        self.assertEqual([p.name for p in temp.glob("tidy-*")], [])
+        self.assertEqual(len(self.git("worktree", "list").split("\n")), 1)
 
     def test_what_a_check_writes_into_a_folder_setup_made_is_gone_before_the_next(self) -> None:
         self.pushed_base()
@@ -1397,6 +1552,18 @@ class MarkTests(Sandbox):
         self.assertIn("junk subject", result["problems"][0])
         self.assertEqual(self.refs("refs/tidied/"), [])
 
+    def test_a_subject_that_only_starts_with_a_junk_word_is_junk_too(self) -> None:
+        self.pushed_base()
+        self.commit("wip two", {"a.txt": "a\n"})
+        self.commit("fixup docstring", {"b.txt": "b\n"})
+        self.assertFalse(self.inspect()["markable"])
+        result = self.assert_stopped(self.tidy("mark"), "mark refuses")
+        self.assertEqual(len(result["problems"]), 2, result)
+        self.git("reset", "-q", "--hard", "origin/main")
+        self.commit("Wipe the cache on logout", {"a.txt": "a\n"})  # a word that only begins the same
+        self.commit("Add tmpfs support", {"b.txt": "b\n"})
+        self.assertTrue(self.inspect()["markable"])
+
     def test_refuses_more_than_five_commits_unless_all_are_review_rounds(self) -> None:
         self.pushed_base()
         for n in range(6):
@@ -1558,6 +1725,9 @@ class AuthorTests(Sandbox):
         result = self.inspect()
         self.assertEqual(result["base"], theirs)
         self.assertEqual(len(result["commits"]), 2)
+        # It is not in `commits`, and the next push publishes it all the same: the run says so.
+        self.assertTrue(any("1 unpushed commit by another author" in note and "their change" in note
+                            for note in result["notes"]), result["notes"])
         code, applied = self.apply(result, [{"message": "feat: add a and b", "paths": ["a.txt", "b.txt"]}])
         self.assertEqual(code, 0, applied)
         self.assertEqual(self.head("HEAD~1"), theirs)
@@ -1822,6 +1992,9 @@ class TagTests(Sandbox):
         self.git("tag", "v1")
         stopped = self.assert_stopped(self.tidy("inspect"), "a tag points at")
         self.assertIn("mark", stopped["next"])
+        # Only the subjects were looked at: the stop may not say a check passed.
+        self.assertIn("no build check has run", stopped["next"])
+        self.assertNotIn("already pass", stopped["next"])
         code, marked = self.tidy("mark")
         self.assertEqual((code, marked.get("marked")), (0, tip), marked)
 
@@ -2167,6 +2340,28 @@ class EncodingTests(Sandbox):
         message = self.tmp / "message.txt"
         message.write_bytes(f"{subject}\n\n{self.JOERG}\n".encode("iso-8859-1"))
         self.git("commit", "-q", "-F", str(message))
+
+    def test_a_file_name_with_a_carriage_return_is_regrouped_like_any_other(self) -> None:
+        # macOS keeps a folder's own icon in a file named `Icon` and a carriage return.
+        self.pushed_base()
+        blob = subprocess.run([GIT, "hash-object", "-w", "--stdin"], cwd=str(self.repo), env=self.env,
+                              input=b"", capture_output=True, check=True).stdout.decode().strip()
+        # Straight into the index: Windows cannot have a file of that name in a folder, and
+        # git there takes the name only with this setting off.
+        self.git("config", "core.protectNTFS", "false")
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},Icon\r")
+        self.git("commit", "-q", "-m", "Add the folder's icon")
+        self.write("a.txt", "a\n")
+        self.git("add", "a.txt")
+        self.git("commit", "-q", "-m", "wip")
+        tree = self.tree()
+        result = self.inspect()
+        self.assertEqual(sorted(f["path"] for f in result["files"]), ["Icon\r", "a.txt"])
+        code, applied = self.apply(result, [{"message": "Add a, and the folder's icon",
+                                             "paths": ["Icon\r", "a.txt"]}])
+        self.assertEqual(code, 0, applied)
+        self.assertEqual(self.tree(), tree)
+        self.assertEqual(self.subjects(), ["Add a, and the folder's icon"])
 
     def test_a_name_with_an_accent_comes_through_another_commit_encoding(self) -> None:
         self.pushed_base()
@@ -2864,6 +3059,66 @@ class EarlierRunTests(Sandbox):
         self.assertEqual(self.refs("refs/tidy-backup/"), [])
         self.assertEqual(json.loads(state.read_text(encoding="utf-8")), json.loads(other))
 
+    def test_a_state_file_whose_process_number_now_belongs_to_another_program_does_not_block(self) -> None:
+        self.pushed_base()
+        self.commit("feat: add a", {"a.txt": "a\n"})
+        state = self.repo / ".git" / "tidy-state.json"
+        # This test's own process: alive, a Python program, and not started when the file says.
+        how = "win" if os.name == "nt" else "proc" if Path(f"/proc/{os.getpid()}/stat").is_file() else "ps"
+        state.write_text(json.dumps({"pid": os.getpid(), "started": f"{how}:1", "branch": "main",
+                                     "orig": self.head()}), encoding="utf-8")
+        result = self.inspect()
+        self.assertTrue(any("an earlier run stopped before moving main" in note for note in result["notes"]),
+                        result)
+        self.assertFalse(state.exists())
+
+    @unittest.skipUnless(has_bash(), "the check is a shell command")
+    def test_a_run_that_is_really_killed_is_cleaned_up_by_the_next(self) -> None:
+        self.two_unpushed()
+        tip = self.head()
+        temp = self.temp_inside()
+        result = self.inspect()
+        go = self.tmp / "go"
+        self.env["TIDY_TEST_GO"] = go.as_posix()
+        self.addCleanup(go.write_text, "", encoding="utf-8")
+        state = self.repo / ".git" / "tidy-state.json"
+        run = subprocess.Popen(
+            [sys.executable, str(TIDY), "apply", self.plan(result, self.ONE), "--check",
+             'n=0; while [ ! -e "$TIDY_TEST_GO" ] && [ $n -lt 600 ]; do sleep 0.2; n=$((n+1)); done'],
+            cwd=str(self.repo), env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            deadline = time.time() + 60
+            checkout = None
+            while time.time() < deadline and not checkout:
+                time.sleep(0.2)
+                try:
+                    checkout = json.loads(state.read_text(encoding="utf-8")).get("worktree")
+                except (OSError, ValueError):
+                    pass
+            self.assertTrue(checkout and Path(checkout).is_dir(), "the run never reached its check")
+            time.sleep(1)  # the check is running now
+            written = json.loads(state.read_text(encoding="utf-8"))
+            self.assertEqual(written["pid"], run.pid)
+            self.assertTrue(written.get("started"), written)
+            # While it lives, the next run waits for it.
+            self.assert_stopped(self.tidy("inspect"), "another tidy run is in progress")
+        finally:
+            run.kill()
+            run.wait()
+        go.write_text("", encoding="utf-8")  # the check it left running ends by itself
+        time.sleep(2)
+        cleaned = self.cleaned()
+        self.assertTrue(any("an earlier run stopped before moving main" in note for note in cleaned["notes"]),
+                        cleaned)
+        self.assertFalse(state.exists())
+        self.assertEqual(self.head(), tip)
+        self.assertEqual(self.refs("refs/tidy-backup/"), [])
+        self.assertEqual(len(self.git("worktree", "list").split("\n")), 1)
+        self.assertEqual([entry.name for entry in temp.iterdir() if entry.name.startswith("tidy-")], [])
+        # And the commits can be regrouped as if nothing had happened.
+        code, applied = self.apply(self.inspect(), self.ONE)
+        self.assertEqual(code, 0, applied)
+
     def test_a_killed_run_is_cleaned_up(self) -> None:
         self.pushed_base()
         tip = self.commit("feat: add a", {"a.txt": "a\n"})
@@ -2893,6 +3148,8 @@ class EarlierRunTests(Sandbox):
         self.assertFalse(state.exists())
         self.assertEqual(self.head("refs/tidied/main"), new)
         self.assertEqual(self.refs("refs/tidy-backup/"), [backup])  # the undo still works
+        said = next(note for note in result["notes"] if "it is now finished" in note)
+        self.assertIn(f"`git update-ref refs/heads/main {backup} {new}`", said)  # and the note gives it
         self.assertEqual(self.head(), new)
 
     def test_a_process_number_no_process_can_have_is_a_run_that_ended(self) -> None:
@@ -3174,6 +3431,22 @@ class EnvironmentTests(Sandbox):
         self.assertEqual([c["subject"] for c in result["commits"]], ["feat: add a"])
 
 
+class RefusedRepositoryTests(Sandbox):
+    """git can find a repository and still refuse to open it."""
+
+    def test_a_folder_git_refuses_for_its_owner_is_not_called_no_repository(self) -> None:
+        # As in a container that runs as another user than the one who owns the checkout.
+        self.pushed_base()
+        self.env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
+        code, result = self.tidy("inspect")
+        if code == 0:
+            self.skipTest("this git does not check who owns the folder")
+        self.assertEqual(code, 3, result)
+        self.assertIn("dubious ownership", result["stop"])
+        self.assertIn("safe.directory", result["stop"])  # git's own way out is passed on
+        self.assertNotIn("is not a git repository", result["stop"])
+
+
 class UsersSettingsTests(Sandbox):
     """Settings and hooks in the user's own git config that change what git prints or
     does: none of them changes what the script reads or touches."""
@@ -3208,6 +3481,28 @@ class UsersSettingsTests(Sandbox):
         self.assertEqual(code, 0, marked)
         self.assertEqual(self.head("refs/tidied/main"), tip)
         self.assertFalse(any("not authored by you" in note for note in marked["notes"]), marked)
+
+    @unittest.skipUnless(shutil.which("ssh-keygen"), "signs the commits with an ssh key")
+    def test_new_commits_are_signed_where_the_user_signs_theirs(self) -> None:
+        self.pushed_base()
+        key = self.tmp / "key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True,
+                       capture_output=True)
+        for name, value in (("gpg.format", "ssh"), ("user.signingkey", (self.tmp / "key.pub").as_posix()),
+                            ("commit.gpgsign", "true")):
+            self.git("config", name, value)
+        try:
+            self.commit("Add a", {"a.txt": "a\n"})
+        except AssertionError:
+            self.skipTest("this git cannot sign with an ssh key")
+        self.commit("wip", {"b.txt": "b\n"})
+        if "gpgsig" not in self.git("cat-file", "commit", "HEAD"):
+            self.skipTest("this git did not sign the commit")
+        code, applied = self.apply(self.inspect(), self.SPLIT)
+        self.assertEqual(code, 0, applied)
+        for rev in ("HEAD", "HEAD~1"):
+            self.assertIn("gpgsig", self.git("cat-file", "commit", rev), rev)
+        self.assertEqual(self.subjects(), ["Add a", "Add b"])
 
     @unittest.skipIf(git_version() < (2, 36), "git reset --no-refresh needs git 2.36")
     def test_apply_does_not_run_the_users_clean_filter_over_the_working_folder(self) -> None:
@@ -3410,6 +3705,16 @@ class CommandLineTests(Sandbox):
         log = self.repo / ".git" / "tidy" / "log.jsonl"
         record = json.loads(log.read_text(encoding="utf-8").strip().split("\n")[-1])
         self.assertEqual((record["tool"], record["cmd"], record["result"]), ("tidy", "inspect", "nothing"))
+
+    def test_the_log_goes_where_tidy_log_says(self) -> None:
+        self.pushed_base()
+        elsewhere = self.tmp / "logs" / "tidy.jsonl"
+        elsewhere.parent.mkdir()
+        self.git("config", "tidy.log", elsewhere.as_posix())
+        self.inspect()
+        record = json.loads(elsewhere.read_text(encoding="utf-8").strip().split("\n")[-1])
+        self.assertEqual((record["cmd"], record["result"]), ("inspect", "nothing"))
+        self.assertFalse((self.repo / ".git" / "tidy" / "log.jsonl").exists())
 
     def test_check_and_no_check_together_are_refused(self) -> None:
         self.pushed_base()
