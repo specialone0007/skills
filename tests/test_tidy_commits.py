@@ -3072,6 +3072,51 @@ class LongPathTests(Sandbox):
             tidy.empty_folder(str(checkout), keep=(".git",))
         self.assertEqual([entry.name for entry in checkout.iterdir()], [".git"])
 
+    @unittest.skipUnless(os.name == "nt", "the 260-character limit is Windows' own")
+    def test_what_a_check_left_past_the_old_limit_is_listed_and_deleted_before_the_next(self) -> None:
+        # The clean between two checks lists the checkout, then deletes entry by entry.
+        tidy = load_script()
+        checkout = self.tmp / "tidy-abcd1234"
+        parts = ["d" * 40] * 7
+        deep = "\\\\?\\" + str(checkout.joinpath(*parts))
+        os.makedirs(deep)
+        with open(deep + "\\file.txt", "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        (checkout / "kept.txt").write_text("k\n", encoding="utf-8")
+        (checkout / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        name = "/".join([*parts, "file.txt"])
+        self.assertGreater(len(str(checkout / name)), 300)
+
+        def limited(real):
+            def call(path, *args, **kw):
+                text = os.fspath(path)
+                if len(text) >= 260 and not text.startswith("\\\\?\\"):
+                    raise FileNotFoundError(3, "The system cannot find the path specified", text)
+                return real(path, *args, **kw)
+            return call
+
+        names = ("unlink", "rmdir", "scandir", "chmod", "lstat", "stat")
+        with contextlib.ExitStack() as stack:
+            for fn in names:
+                stack.enter_context(mock.patch.object(os, fn, limited(getattr(os, fn))))
+            files, links, folders = tidy.checkout_paths(str(checkout))
+            self.assertEqual(files, {"kept.txt", name})
+            self.assertEqual(links, set())
+            self.assertIn("/".join(parts), folders)
+            tidy.remove_entry(tidy.in_checkout(str(checkout), name))
+            self.assertFalse(os.path.lexists(tidy.in_checkout(str(checkout), name)))
+            for folder in sorted(folders, key=lambda d: d.count("/"), reverse=True):
+                os.rmdir(tidy.in_checkout(str(checkout), folder))
+        self.assertEqual(sorted(entry.name for entry in checkout.iterdir()), [".git", "kept.txt"])
+
+    def test_a_name_inside_the_checkout_is_joined_with_the_systems_own_separator(self) -> None:
+        tidy = load_script()
+        joined = tidy.in_checkout(str(self.tmp / "tidy-abcd1234"), "node_modules/pkg/index.js")
+        self.assertTrue(joined.endswith(os.sep.join(["tidy-abcd1234", "node_modules", "pkg", "index.js"])), joined)
+        if os.name == "nt":
+            self.assertTrue(joined.startswith("\\\\?\\"), joined)
+            self.assertNotIn("/", joined)
+
     @unittest.skipUnless(os.name == "nt", "the long form is Windows' own")
     def test_the_long_form_of_a_drive_a_share_and_a_long_form_path(self) -> None:
         tidy = load_script()

@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `tidy-commits`: on Windows with the system's long-path setting off, a check that leaves a file with a path longer than 260 characters no longer stops the run before the next check. 0.1.2 fixed this for the end of the run only.
+
 ## [0.1.2] - 2026-12-15
 
 ### Fixed

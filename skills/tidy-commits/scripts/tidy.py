@@ -964,6 +964,13 @@ def long_form(path: str) -> str:
     return "\\\\?\\" + full
 
 
+def in_checkout(folder: str, name: str) -> str:
+    """The full path of `name`, its parts joined by `/`, inside the throwaway checkout, in
+    the long form. Windows takes a long-form path as it is, so its parts are joined with the
+    system's own separator, never `/`."""
+    return os.path.join(long_form(folder), *name.split("/"))
+
+
 def same_place(a: str, b: str) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -1101,7 +1108,7 @@ def checkout_paths(folder: str) -> tuple[set[str], set[str], set[str]]:
     todo = [""]
     while todo:
         rel = todo.pop()
-        full = os.path.join(folder, rel) if rel else folder
+        full = in_checkout(folder, rel) if rel else long_form(folder)
         if os.name != "nt":  # a check can leave a folder that cannot be listed or emptied
             mode = os.lstat(full).st_mode
             if mode & stat.S_IRWXU != stat.S_IRWXU:
@@ -2052,15 +2059,15 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
                 files, folders = ["?"], []
             for name in files:
                 try:
-                    remove_entry(os.path.join(folder, name))
+                    remove_entry(in_checkout(folder, name))
                 except OSError:
                     pass
             for name in folders:
                 try:
-                    os.rmdir(os.path.join(folder, name))
+                    os.rmdir(in_checkout(folder, name))
                 except OSError:
                     pass  # it holds a file of the commit, or a program still stands in it
-            if not any(name == "?" or os.path.lexists(os.path.join(folder, name)) for name in files):
+            if not any(name == "?" or os.path.lexists(in_checkout(folder, name)) for name in files):
                 break
             if again:
                 raise Stop("a check left files in the throwaway checkout that cannot be deleted, so "
