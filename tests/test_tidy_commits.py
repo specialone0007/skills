@@ -3145,11 +3145,12 @@ class LongPathTests(Sandbox):
             self.assertEqual(files, {"kept.txt", name})
             self.assertEqual(links, set())
             self.assertIn("/".join(parts), folders)
-            tidy.remove_entry(tidy.in_checkout(str(checkout), name))
-            self.assertFalse(os.path.lexists(tidy.in_checkout(str(checkout), name)))
-            for folder in sorted(folders, key=lambda d: d.count("/"), reverse=True):
-                os.rmdir(tidy.in_checkout(str(checkout), folder))
+            left = tidy.clear_left(str(checkout), [name], sorted(folders, key=lambda d: d.count("/"), reverse=True))
+            self.assertFalse(left)
         self.assertEqual(sorted(entry.name for entry in checkout.iterdir()), [".git", "kept.txt"])
+
+    def test_a_checkout_that_could_not_be_listed_counts_as_not_clean(self) -> None:
+        self.assertTrue(load_script().clear_left(str(self.tmp / "tidy-abcd1234"), ["?"], []))
 
     def test_a_name_inside_the_checkout_is_joined_with_the_systems_own_separator(self) -> None:
         tidy = load_script()

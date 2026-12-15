@@ -1163,6 +1163,24 @@ def checkout_paths(folder: str) -> tuple[set[str], set[str], set[str]]:
     return files, links, folders
 
 
+def clear_left(folder: str, files: list[str], folders: list[str]) -> bool:
+    """Delete what a check left in the throwaway checkout: `files` (files and links) and
+    `folders` (the deepest first), each a path from its top with `/` between the parts, as
+    checkout_paths names them. A folder that still holds something stays. Returns whether
+    any of `files` is still there; `?` stands for a checkout that could not be listed."""
+    for name in files:
+        try:
+            remove_entry(in_checkout(folder, name))
+        except OSError:
+            pass
+    for name in folders:
+        try:
+            os.rmdir(in_checkout(folder, name))
+        except OSError:
+            pass  # it holds a file of the commit, or a program still stands in it
+    return any(name == "?" or os.path.lexists(in_checkout(folder, name)) for name in files)
+
+
 def empty_folder(path: str, keep: tuple = ()) -> None:
     """Delete everything in `path`, except its own entries named in `keep`. A folder a check
     left without write permission is opened first. A link is removed as a link and never
@@ -2091,17 +2109,7 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
                 files, folders = left_by_check(was)
             except OSError:
                 files, folders = ["?"], []
-            for name in files:
-                try:
-                    remove_entry(in_checkout(folder, name))
-                except OSError:
-                    pass
-            for name in folders:
-                try:
-                    os.rmdir(in_checkout(folder, name))
-                except OSError:
-                    pass  # it holds a file of the commit, or a program still stands in it
-            if not any(name == "?" or os.path.lexists(in_checkout(folder, name)) for name in files):
+            if not clear_left(folder, files, folders):
                 break
             if again:
                 raise Stop("a check left files in the throwaway checkout that cannot be deleted, so "
