@@ -172,9 +172,7 @@ python -m unittest discover -s tests -v
 
 <p align="center">
   Have a case a skill should handle better, a question or an idea? <a href="https://github.com/specialone0007/skills/issues">Open an issue</a>.
-</p>
-
-<p align="center">
+  <br>
   <sub>
     <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
     <a href="https://github.com/specialone0007/skills/releases">Releases</a> &nbsp;·&nbsp;
