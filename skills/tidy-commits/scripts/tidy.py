@@ -123,7 +123,9 @@ JUNK = {
     "save", "checkpoint",
 }
 # A subject that only starts with one of these is junk too: `wip two`, `fixup docstring`.
-JUNK_START = re.compile(r"(?:wip|fixup|tmp|oops)\b")
+# `tmp` and `oops` are also ordinary words (`tmp folder is removed after a stop`), so they
+# count only with at most one word after them: `tmp commit`.
+JUNK_START = re.compile(r"(?:wip|fixup)\b|(?:tmp|oops)(?:\s+\S+)?\s*$")
 LONG_LIVED = {"main", "master", "develop", "dev", "staging", "production", "prod"}
 TRUE = {"true", "yes", "on", "1"}
 

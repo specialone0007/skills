@@ -9,7 +9,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - `tidy-commits`: on Windows, a read-only folder link (junction) that a check left in the temporary checkout is now removed as a link. Before, git could delete the files it pointed at.
 - `tidy-commits`: a check that deletes the temporary checkout's `.git` file can no longer make the next checkout land on your own folder. The run stops with nothing changed.
 - `tidy-commits`: a stop no longer says commits "already pass the checks" when only their subjects were looked at, and a failed check no longer offers `--no-check` as a way out.
-- `tidy-commits`: subjects that start with `wip`, `fixup`, `tmp` or `oops` count as junk, not only those exact words.
+- `tidy-commits`: subjects that start with `wip` or `fixup` count as junk, not only those exact words, and so do `tmp` or `oops` with one more word, such as `tmp commit`.
 - `tidy-commits`: the undo command names the new tip, so git refuses it once you have committed on top. Before, it dropped those newer commits without a word.
 - `tidy-commits`: a file name that holds a carriage return (macOS keeps a folder's icon in one) no longer ends the run with "content check failed".
 - `tidy-commits`: where git refuses a folder for its owner, as in a container, the stop passes on git's own message. Before, it said the folder was not a git repository.

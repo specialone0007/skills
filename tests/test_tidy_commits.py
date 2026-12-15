@@ -1564,6 +1564,20 @@ class MarkTests(Sandbox):
         self.commit("Add tmpfs support", {"b.txt": "b\n"})
         self.assertTrue(self.inspect()["markable"])
 
+    def test_tmp_and_oops_are_junk_only_with_at_most_one_more_word(self) -> None:
+        self.pushed_base()
+        self.commit("tmp commit", {"a.txt": "a\n"})
+        self.commit("oops again", {"b.txt": "b\n"})
+        result = self.assert_stopped(self.tidy("mark"), "mark refuses")
+        self.assertEqual(len(result["problems"]), 2, result)
+        self.git("reset", "-q", "--hard", "origin/main")
+        # Ordinary words at the start of a real subject.
+        self.commit("tmp folder is removed after a stop", {"a.txt": "a\n"})
+        self.commit("Oops handler prints the stack", {"b.txt": "b\n"})
+        self.assertTrue(self.inspect()["markable"])
+        code, marked = self.tidy("mark")
+        self.assertEqual(code, 0, marked)
+
     def test_refuses_more_than_five_commits_unless_all_are_review_rounds(self) -> None:
         self.pushed_base()
         for n in range(6):
@@ -3011,6 +3025,83 @@ class RemoteCallTests(Sandbox):
         self.assertTrue(any("--no-fetch" in note for note in result["notes"]), result)
         self.assertFalse(any("failed" in note for note in result["notes"]), result)
         self.assertEqual(len(result["commits"]), 1)
+
+
+def load_script():
+    """The script as a module, for the few branches no run from outside can reach."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tidy_under_test", TIDY)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses and typing look the module up by name
+    spec.loader.exec_module(module)
+    return module
+
+
+class LinkLeftBehindTests(Sandbox):
+    """A link that cannot be removed from the throwaway checkout: git is never asked to
+    remove that checkout, because git would delete what the link points at."""
+
+    def link(self, target: Path, at: Path) -> None:
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(at))
+        else:
+            os.symlink(target, at, target_is_directory=True)
+
+    def checkout_with_a_link(self) -> tuple[Path, Path]:
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("the user's file\n", encoding="utf-8")
+        checkout = self.tmp / "tidy-abcd1234"
+        (checkout / "deps" / "inner").mkdir(parents=True)
+        (checkout / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        (checkout / "file.txt").write_text("x\n", encoding="utf-8")
+        self.link(outside, checkout / "deps" / "inner" / "pkg")
+        return checkout, outside
+
+    def test_a_link_in_a_nested_folder_is_seen_and_a_folder_without_one_is_not(self) -> None:
+        tidy = load_script()
+        checkout, _ = self.checkout_with_a_link()
+        self.assertTrue(tidy.link_left(str(checkout)))
+        plain = self.tmp / "plain"
+        (plain / "a" / "b").mkdir(parents=True)
+        (plain / "a" / "b" / "f.txt").write_text("x\n", encoding="utf-8")
+        self.assertFalse(tidy.link_left(str(plain)))
+
+    def test_git_is_never_asked_to_remove_a_checkout_that_still_holds_a_link(self) -> None:
+        tidy = load_script()
+        checkout, outside = self.checkout_with_a_link()
+        asked: list[list[str]] = []
+
+        def refuse(path: str) -> None:
+            raise OSError("the link cannot be removed")
+
+        tidy.remove_link = refuse
+        tidy.unmark_link = lambda path: None
+        tidy.made_here = lambda path: True
+        tidy.git = lambda args, **kw: (asked.append(list(args)), (0, "", ""))[1]
+        notes: list[str] = []
+        tidy.remove_worktree(str(checkout), notes)
+        self.assertEqual([args for args in asked if args[:2] == ["worktree", "remove"]], [])
+        self.assertTrue(checkout.is_dir())
+        self.assertTrue(os.path.lexists(checkout / "deps" / "inner" / "pkg"))
+        self.assertEqual((outside / "keep.txt").read_text(encoding="utf-8"), "the user's file\n")
+        self.assertFalse((checkout / "file.txt").exists())  # everything else was still emptied
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn(checkout.as_posix(), notes[0])
+        self.assertIn("still holds a link", notes[0])
+
+    def test_with_the_link_gone_git_is_asked_as_before(self) -> None:
+        tidy = load_script()
+        checkout, outside = self.checkout_with_a_link()
+        asked: list[list[str]] = []
+        tidy.made_here = lambda path: True
+        tidy.git = lambda args, **kw: (asked.append(list(args)), (0, "", ""))[1]
+        notes: list[str] = []
+        tidy.remove_worktree(str(checkout), notes)
+        self.assertIn(["worktree", "remove", "--force", str(checkout)], asked)
+        self.assertEqual((outside / "keep.txt").read_text(encoding="utf-8"), "the user's file\n")
+        self.assertFalse(any("still holds a link" in note for note in notes), notes)
 
 
 class EarlierRunTests(Sandbox):
