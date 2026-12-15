@@ -25,6 +25,13 @@ when the run ends, and a killed run's checkout is removed by the next run.
   a check left there is removed, and what it points at stays. A link that a
   check put where a tracked folder was is removed before the next commit is
   checked out, so nothing is written through it.
+- A link that cannot be removed (it is in use, say) is never handed to git,
+  which would delete what it points at. The checkout is then left as it is,
+  and `notes` names the folder to delete.
+- A check that deletes or changes the `.git` file of the checkout stops the
+  run before the next commit is checked out, with nothing changed. git is
+  told not to look for a repository above the checkout, so the user's own
+  folder is never taken for it.
 - A file that a check hard-linked in from elsewhere (a package cache) is
   removed without changing its permissions.
 - A program that a check leaves running does not hold the run. On Windows, one
@@ -106,6 +113,10 @@ of what was pushed on the other branches.
 - The plan is a UTF-8 file, with or without a byte order mark.
 
 ## Housekeeping
+
+Any subcommand finishes or cleans up a run whose process is gone, before it
+does its own work. `tidy.py cleanup` does only that. If a run stops because
+another one started at the same moment, run it again.
 
 Every subcommand removes old helper refs: backup refs after 30 days, and
 markers of branches that no longer exist. After a killed run, what its state

@@ -122,6 +122,10 @@ JUNK = {
     "fix tests", "fix build", "fix ci", "oops", "update", "updates", "changes", "misc", "stuff",
     "save", "checkpoint",
 }
+# A subject that only starts with one of these is junk too: `wip two`, `fixup docstring`.
+# `tmp` and `oops` are also ordinary words (`tmp folder is removed after a stop`), so they
+# count only with at most one word after them: `tmp commit`.
+JUNK_START = re.compile(r"(?:wip|fixup)\b|(?:tmp|oops)(?:\s+\S+)?\s*$")
 LONG_LIVED = {"main", "master", "develop", "dev", "staging", "production", "prod"}
 TRUE = {"true", "yes", "on", "1"}
 
@@ -220,8 +224,15 @@ def lines(text: str) -> list[str]:
     return [s.strip() for s in (text or "").split("\n") if s.strip()]
 
 
-def nul_list(text: str) -> list[str]:
-    return [s for s in (text or "").split("\0") if s]
+def nul_list(args: list[str], *, needed: bool = False, **kw) -> list[str]:
+    """What a git command lists with -z. Read byte for byte: a file name may hold a carriage
+    return (macOS keeps a folder's icon in `Icon\\r`), and `git()` would turn it into a newline."""
+    rc, data, err = git_bytes(args, **kw)
+    if rc != 0:
+        if needed:
+            raise RuntimeError(f"git {' '.join(args[:3])} failed: {err.strip()}")
+        return []
+    return [s for s in data.decode("utf-8", "replace").split("\0") if s]
 
 
 def is_ancestor(a: str, b: str) -> bool:
@@ -714,7 +725,8 @@ def subject_problem(subject: str, style: str) -> str | None:
     """Why a subject cannot be pushed as it is, or None."""
     if AUTOSQUASH_RE.match(subject):
         return "autosquash marker"
-    if description(subject, style) in JUNK:
+    said = description(subject, style)
+    if said in JUNK or JUNK_START.match(said):
         return "junk subject"
     if REVERT_RE.match(subject):
         return None
@@ -958,6 +970,8 @@ def made_here(path: str) -> bool:
         if not os.listdir(path):
             return True  # the run ended before git put anything in it
         pointer = os.path.join(path, ".git")
+        if path in OWN_CHECKOUTS and not os.path.lexists(pointer):
+            return True  # this very run made it, and a check deleted its `.git` file
         if is_link(pointer) or not os.path.isfile(pointer):
             return False
         with open(pointer, encoding="utf-8", errors="replace") as fh:
@@ -1020,14 +1034,44 @@ def remove_file(path: str) -> None:
     os.unlink(path)
 
 
+def unmark_link(path: str) -> None:
+    """Windows: clear the read-only mark on a link itself, which keeps it from being removed.
+    Asked of Windows directly: from Python 3.13 on, `os.chmod` follows a link and would
+    change the folder it points at, which is not ours."""
+    try:
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetFileAttributesW.restype = ctypes.c_uint32
+        k.GetFileAttributesW.argtypes = [ctypes.c_wchar_p]
+        k.SetFileAttributesW.restype = ctypes.c_int
+        k.SetFileAttributesW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32]
+        full = os.path.abspath(path)
+        full = full if full.startswith("\\\\") else "\\\\?\\" + full
+        marks = k.GetFileAttributesW(full)
+        if marks != 0xFFFFFFFF and marks & stat.FILE_ATTRIBUTE_READONLY:
+            k.SetFileAttributesW(full, marks & ~stat.FILE_ATTRIBUTE_READONLY)
+    except Exception:  # noqa: BLE001 -- the link is then left where it is, and the caller sees it
+        pass
+
+
+def remove_link(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        os.rmdir(path)  # a junction, where unlink refuses a folder
+
+
 def remove_entry(path: str) -> None:
     """Delete one file, link or folder inside the throwaway checkout. A link goes as a link:
     what it points at is never walked into."""
     if is_link(path):
         try:
-            os.unlink(path)
+            remove_link(path)
         except OSError:
-            os.rmdir(path)  # a junction, where unlink refuses a folder
+            if os.name != "nt":
+                raise
+            unmark_link(path)  # a read-only junction refuses both
+            remove_link(path)
     elif os.path.isdir(path):
         empty_folder(path)
         os.rmdir(path)
@@ -1089,6 +1133,24 @@ def empty_folder(path: str, keep: tuple = ()) -> None:
             pass
 
 
+def link_left(path: str) -> bool:
+    """Is there still a link anywhere in this folder? A folder that cannot be listed counts
+    as one: what cannot be seen cannot be ruled out."""
+    todo = [path]
+    while todo:
+        try:
+            with os.scandir(todo.pop()) as found:
+                entries = list(found)
+        except OSError:
+            return True
+        for entry in entries:
+            if is_link(entry.path):
+                return True
+            if entry.is_dir(follow_symlinks=False):
+                todo.append(entry.path)
+    return False
+
+
 def remove_worktree(path: str | None, notes: list[str]) -> None:
     if not path:
         return
@@ -1099,6 +1161,13 @@ def remove_worktree(path: str | None, notes: list[str]) -> None:
         return
     # Emptied here, link by link, down to the `.git` file that tells git whose checkout it is.
     empty_folder(path, keep=(".git",))
+    if os.path.isdir(path) and link_left(path):
+        # git is not asked to remove a folder that still holds a link: it would delete
+        # whatever the link points at.
+        notes.append(f"the throwaway checkout {Path(path).as_posix()} still holds a link that could not "
+                     "be removed, so it was left as it is: git would have deleted what the link points "
+                     "at. Remove the link, then delete the folder and run `git worktree prune`")
+        return
     # Only this one: `git worktree prune` would also drop the user's own worktrees whose
     # folder is away for now (an unplugged drive).
     git(["worktree", "remove", "--force", path])
@@ -1177,6 +1246,45 @@ def image_name(pid: int) -> str | None:
     return (proc.stdout or "").strip() or None if proc.returncode == 0 else None
 
 
+def started(pid: int) -> str | None:
+    """When a process started, as text that is the same every time it is asked for; None
+    when it cannot be told. A process number is used again once its process is gone, and
+    this tells the two apart."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.restype = wintypes.HANDLE
+            k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            k32.GetProcessTimes.argtypes = (wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
+            k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return None
+            try:
+                times = [wintypes.FILETIME() for _ in range(4)]
+                if not k32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+                    return None
+                return f"win:{(times[0].dwHighDateTime << 32) | times[0].dwLowDateTime}"
+            finally:
+                k32.CloseHandle(handle)
+        stat = Path(f"/proc/{pid}/stat")
+        if stat.is_file():  # after the name in brackets: state, then 19 numbers, then the start
+            return "proc:" + stat.read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()[19]
+        exe = shutil.which("ps")
+        if not exe:
+            return None
+        proc = subprocess.run([exe, "-p", str(pid), "-o", "lstart="],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                              text=True, encoding="utf-8", errors="replace",
+                              env={**os.environ, "LC_ALL": "C", "TZ": "UTC"})
+        said = " ".join((proc.stdout or "").split()) if proc.returncode == 0 else ""
+        return f"ps:{said}" if said else None
+    except Exception:  # noqa: BLE001 -- not knowing is an answer here
+        return None
+
+
 def alive(pid: int) -> bool:
     """Is the process that wrote the state file still running? Unknown counts as alive."""
     if os.name != "nt":  # on Windows os.kill would end the process, so only ask tasklist there
@@ -1217,7 +1325,8 @@ def cleanup_run(state: dict, notes: list[str]) -> None:
                 and out(["rev-parse", "-q", "--verify", f"{new}^{{tree}}"]) == out(
                     ["rev-parse", "-q", "--verify", f"{orig}^{{tree}}"])):
             git(["update-ref", f"refs/tidied/{branch}", new])
-            notes.append(f"an earlier run had already moved {branch}; it is now finished")
+            notes.append(f"an earlier run had already moved {branch}; it is now finished. To undo it: "
+                         f"`git update-ref {shlex.quote(f'refs/heads/{branch}')} {shlex.quote(undo)} {new}`")
         else:
             notes.append(f"an earlier run's file says it moved {branch}, but the repository does not "
                          f"show that run rebuilt these commits, so no marker was written; `{SCRIPT} "
@@ -1251,8 +1360,14 @@ def guard_state(notes: list[str]) -> None:
     if not 0 < pid < 2 ** 32:  # no process has such a number: the file was not written by a run
         pid = 0
     if pid and pid != os.getpid() and alive(pid):
-        raise Stop(f"another tidy run is in progress (process {pid}). If none is, this file is "
-                   f"left over and the user can delete it: {state_path().as_posix()}")
+        # The run wrote down when its process started. A process with that number that
+        # started at another time is some other program, and the run is gone.
+        then = state.get("started")
+        now = started(pid) if isinstance(then, str) and then else None
+        # Read another way than it was written (`win:`, `proc:`, `ps:`), the two cannot be compared.
+        if not now or now == then or now.split(":")[0] != then.split(":")[0]:
+            raise Stop(f"another tidy run is in progress (process {pid}). If none is, this file is "
+                       f"left over and the user can delete it: {state_path().as_posix()}")
     cleanup_run(state, notes)
     drop_check_output()
 
@@ -1302,8 +1417,8 @@ def uncommitted(notes: list[str]) -> list[str]:
     exactly the old tree, so these edits sit on the same files before and after. Often
     they are another agent's work in progress, which a stash would put at risk."""
     # `status`, not `diff HEAD`: with GIT_OPTIONAL_LOCKS=0 it reads the index without rewriting it.
-    rc, text, _ = git(["status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames"])
-    paths = [entry[3:] for entry in nul_list(text) if len(entry) > 3] if rc == 0 else []
+    paths = [entry[3:] for entry in nul_list(
+        ["status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames"]) if len(entry) > 3]
     if paths:
         shown = first_few(paths)
         count = "1 tracked file has" if len(paths) == 1 else f"{len(paths)} tracked files have"
@@ -1357,7 +1472,11 @@ def analyse(branch: str, remote: str | None, orig: str, notes: list[str]) -> dic
         if gone:
             reason = f"{reason} Also: {gone}"
             return Stop(reason, **extra, next=f"Ask the user about this: {reason}{may_go_back}")
-        nxt = (f"The commits already pass the checks: `{SCRIPT} mark` records them as they are."
+        # `markable` only says the subject rules and the count allow it. Whether each commit
+        # is one logical change is the agent's to read, so `mark` is offered, not prescribed.
+        nxt = (f"Read the commits. Only if each one is already a logical change with a subject that "
+               f"says what it does: `{SCRIPT} mark` records them as they are (their subjects pass the "
+               f"rules; no build check has run). Otherwise ask the user about this: {reason}"
                if markable else f"Ask the user about this: {reason}")
         return Stop(reason, **extra, next=nxt)
 
@@ -1406,7 +1525,7 @@ def analyse(branch: str, remote: str | None, orig: str, notes: list[str]) -> dic
             raise stop(f"the {first} unpushed commit{'s' if first > 1 else ''} below yours "
                        f"{'are' if first > 1 else 'is'} under another address, and cannot be pushed "
                        f"as {'they are' if first > 1 else 'it is'}. {EMAIL_HINT}", problems=unfit)
-    # Everything above the base is rebuilt under your name, so every commit there must be
+    # Everything above the base is rebuilt as your commits, so every commit there must be
     # yours. Someone else's commit can sit there without being above one of yours in a
     # straight line: on the other side of a merge, for one. (Your own commits are all there:
     # `seq` lists a commit after everything it is built on, so none sits below the base.)
@@ -1506,7 +1625,7 @@ def analyse(branch: str, remote: str | None, orig: str, notes: list[str]) -> dic
         raise stop(f"{len(rewrite)} commits would be rewritten into a brand-new repo's first "
                    "history; that looks like an existing project being published, not one change.")
     return {"kind": kind, "style": style, "base": base, "rewrite": rewrite, "merges": merges,
-            "markable": markable}
+            "markable": markable, "theirs": [c["sha"] for c in seq[:max(first, 0)]]}
 
 
 # --- per-file diffs -----------------------------------------------------------
@@ -1520,7 +1639,7 @@ def file_diff(base_tree: str, orig: str, file: str) -> dict:
     _, buf, _ = git_bytes(["diff-tree", *DIFF_OPTS, base_tree, orig, "--", file])
     # Where a file became a folder (or the other way round) the path also matches what is
     # inside the folder: keep only this path's own part.
-    names = nul_list(out(["diff-tree", "-r", "--no-renames", "--name-only", "-z", base_tree, orig, "--", file]))
+    names = nul_list(["diff-tree", "-r", "--no-renames", "--name-only", "-z", base_tree, orig, "--", file])
     if len(names) > 1 and file in names:
         cuts = [0] + [m.start() + 1 for m in re.finditer(rb"\ndiff --git ", buf)]
         if len(cuts) == len(names):
@@ -1567,7 +1686,7 @@ def chosen_patch(diff: dict, nums) -> bytes:
 
 
 def changed_files(base_tree: str, orig: str) -> list[dict]:
-    parts = nul_list(must(["diff-tree", "-r", "--no-renames", "--name-status", "-z", base_tree, orig]))
+    parts = nul_list(["diff-tree", "-r", "--no-renames", "--name-status", "-z", base_tree, orig], needed=True)
     files = [{"status": parts[k], "path": parts[k + 1]} for k in range(0, len(parts) - 1, 2)]
     odd = next((f["path"] for f in files if "\ufffd" in f["path"]), None)
     if odd:
@@ -1580,7 +1699,7 @@ def exact_renames(base_tree: str, orig: str) -> list[tuple[str, str]]:
     """(old path, new path) for every file moved without a change to its content. Empty files
     are left out: two of them are the same by accident, not because one was moved."""
     empty = must(["hash-object", "-t", "blob", "--stdin"], input="")
-    parts = nul_list(out(["diff-tree", "-r", "-M100%", "--raw", "--no-abbrev", "-z", base_tree, orig]))
+    parts = nul_list(["diff-tree", "-r", "-M100%", "--raw", "--no-abbrev", "-z", base_tree, orig])
     pairs, k = [], 0
     while k < len(parts):
         meta = parts[k].split()  # :oldmode newmode oldsha newsha status
@@ -1670,9 +1789,48 @@ def validate_plan(plan, base_tree: str, orig: str) -> None:
                     raise Stop(f"hunk {n} of {p} is taken by two commits ({taken[(p, n)] + 1} and {i + 1}).")
 
 
+HELD_LOCK = re.compile(r"unable to create '[^']*\.lock'", re.I)  # another git holds the ref's lock
+RAW_DATE = re.compile(r"\d+ [+-]\d{4}")  # a date before 1970 counts as not known
+
+
+def written_by(base: str | None, orig: str) -> tuple[set[tuple[str, str]], dict[str, str], str]:
+    """Who wrote the commits being regrouped, when each file was last changed by one of
+    them, and the newest of those dates. Dates are as git stores them: seconds and zone."""
+    rc, data, _ = git_bytes(["log", "--no-merges", "--no-renames", "--format=%x01%an%x09%ae%x09%ad",
+                             "--date=raw", "--name-only", "-z", orig, *([f"^{base}"] if base else [])])
+    who: set[tuple[str, str]] = set()
+    when: dict[str, str] = {}
+    newest = ""
+
+    def later(a: str, b: str) -> str:
+        return a if not b or int(a.split()[0]) > int(b.split()[0]) else b
+
+    for record in (data.decode("utf-8", "replace").split("\x01")[1:] if rc == 0 else []):
+        head, _, rest = record.partition("\0")
+        fields = head.rsplit("\t", 2)  # from the right: a name may hold a tab
+        if len(fields) != 3 or not RAW_DATE.fullmatch(fields[2]):
+            continue  # not a commit's line (a file name can hold the mark), or no usable date
+        name, email, date = fields
+        who.add((name, email))
+        newest = later(date, newest)
+        for path in (rest[1:] if rest.startswith("\n") else rest).split("\0"):
+            if path:
+                when[path] = later(date, when.get(path, ""))
+    return who, when, newest
+
+
 def rebuild(plan: dict, base: str | None, base_tree: str, orig: str, index: str, style: str,
             trailers: list[str], notes: list[str]) -> list[dict]:
     env = {**ENV, "GIT_INDEX_FILE": index}
+    # A new commit keeps the author of the commits it is made from, and the date of the
+    # newest one that touched its files: regrouping is not writing the change again.
+    who, when, newest = written_by(base, orig)
+    author = {}
+    if len(who) == 1 and all(next(iter(who))):
+        author = dict(zip(("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL"), next(iter(who))))
+    elif who:
+        notes.append("the regrouped commits carry more than one author name or address, or one that "
+                     "is empty, so the new ones are under your current one")
     must(["read-tree", base] if base else ["read-tree", "--empty"], env=env)
     before = must(["write-tree"], env=env)
     whole_change_is_empty = before == tree_of(orig)  # a commit and its revert, for example
@@ -1730,8 +1888,14 @@ def rebuild(plan: dict, base: str | None, base_tree: str, orig: str, index: str,
         bad = subject_problem(subject, style)
         if bad:
             raise Stop(f"commit {i + 1} `{subject}`: {bad}.")
+        date = ""
+        for p in [*(c.get("paths") or []), *(c.get("hunks") or {})]:
+            if p in when:
+                date = when[p] if not date or int(when[p].split()[0]) > int(date.split()[0]) else date
+        date = date or newest
         parent = must(["commit-tree", tree, *(["-p", parent] if parent else []), "-F", str(msg_file),
-                       *(["-S"] if sign else [])], env=sign_env if sign else None)
+                       *(["-S"] if sign else [])],
+                      env={**(sign_env if sign else ENV), **author, **({"GIT_AUTHOR_DATE": "@" + date} if date else {})})  # `@`: a short number is a date too
         made.append({"sha": parent, "subject": subject})
     if not runs_hooks:
         notes.append("this git has no `git hook run` (it needs git 2.36 or newer), so the repo's "
@@ -1791,12 +1955,23 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
     # Where the shared config names a work tree (core.worktree, with extensions.worktreeConfig
     # on), git takes every linked worktree for that folder: a checkout or a clean here would
     # land on the user's real files, or inside the git directory of a submodule.
-    rc, top, _ = git(["rev-parse", "--show-toplevel"], cwd=folder)
-    try:
-        apart = rc == 0 and bool(top) and os.path.samefile(top, folder)
-    except OSError:
-        apart = False
-    if not apart:
+    # git looks for a repository in the folders above too. A check can delete the `.git`
+    # file that makes this folder a checkout of its own, and where the temp folder is inside
+    # the user's repository git would then find that one. So git may not look above this
+    # folder, and the folder is looked at again before every checkout.
+    above = os.path.dirname(os.path.realpath(folder))
+    own = {**ENV, "GIT_CEILING_DIRECTORIES": above}
+    env["GIT_CEILING_DIRECTORIES"] = os.pathsep.join(
+        p for p in (above, env.get("GIT_CEILING_DIRECTORIES")) if p)
+
+    def apart() -> bool:
+        rc, top, _ = git(["rev-parse", "--show-toplevel"], cwd=folder, env=own)
+        try:
+            return rc == 0 and bool(top) and os.path.samefile(top, folder)
+        except OSError:
+            return False
+
+    if not apart():
         raise Stop("in this repository git does not keep a second checkout apart from the real "
                    "folder (core.worktree is set in the shared config), so the checks cannot run "
                    "without touching your files; nothing changed.",
@@ -1878,7 +2053,12 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
             if again:
                 raise Stop("a check left files in the throwaway checkout that cannot be deleted, so "
                            "the next check would not start clean; nothing changed.")
-        must([*quiet, "checkout", "--force", "--detach", "-q", sha], cwd=folder)
+        if not apart():
+            raise Stop("a check changed the throwaway checkout so that it is no longer a checkout of "
+                       "its own (its `.git` file is gone or names another place), and the next commit "
+                       "cannot be checked out there without touching your files; nothing changed.",
+                       next="Use a check that leaves the `.git` file of its folder alone.")
+        must([*quiet, "checkout", "--force", "--detach", "-q", sha], cwd=folder, env=own)
 
     if opts.get("setup"):
         try:
@@ -1905,7 +2085,8 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
         rc, said = run(opts["check"])
         if rc != 0:
             raise Stop(f"new commit {i + 1} `{c['subject']}` fails `{opts['check']}`; the branch was not "
-                       f"moved. Regroup so every commit builds, or rerun with --no-check and say why.\n{said}")
+                       f"moved. Regroup so every commit builds: merge the groups that depend on each "
+                       f"other, or put the one the other needs first.\n{said}")
         results.append(f"{short(c['sha'])} {c['subject']}: passed")
     return results
 
@@ -1935,11 +2116,23 @@ def inspect(no_fetch: bool = False) -> dict:
     files = []
     for f in changed[:FILES_CAP]:
         diff = file_diff(base_tree, orig, f["path"])
-        files.append({"path": f["path"], "status": f["status"], "hunks": len(diff["hunks"]),
-                      "binary": diff["binary"]})
+        entry = {"path": f["path"], "status": f["status"], "hunks": len(diff["hunks"]),
+                 "binary": diff["binary"]}
+        if len(diff["hunks"]) > 1:
+            # Hunk n of the plan is the n-th one here: the line each starts at in the new file.
+            entry["hunkAt"] = [int(at.group(3)) if (at := HUNK_AT.match(h)) else 0 for h in diff["hunks"]]
+        files.append(entry)
     if len(changed) > FILES_CAP:
         notes.append(f"files lists the first {FILES_CAP} of {len(changed)} changed files; the full diff "
                      f"is in {diff_path.as_posix()}")
+    theirs = analysis["theirs"]
+    if theirs:
+        # They are not in `commits`, and the next push publishes them all the same.
+        shown = "; ".join(f"{short(s)} {out(['log', '-1', '--format=%s', s])}" for s in theirs[:NAMES_SHOWN])
+        more = f" and {len(theirs) - NAMES_SHOWN} more" if len(theirs) > NAMES_SHOWN else ""
+        notes.append(f"{len(theirs)} unpushed commit{'s' if len(theirs) > 1 else ''} by another author "
+                     f"below yours {'stay as they are' if len(theirs) > 1 else 'stays as it is'} and "
+                     f"{'are' if len(theirs) > 1 else 'is'} pushed with yours: {shown}{more}")
     commits, cut = [], 0
     for c in analysis["rewrite"]:
         body = body_of(c["sha"])
@@ -1954,7 +2147,7 @@ def inspect(no_fetch: bool = False) -> dict:
                  for line, (n, on_every) in coauthor_lines(analysis).items()]
     to_place = [{"line": line, "commits": n} for line, n in loose_signoffs(analysis).items()]
     house_style = house_subjects(remote, HOUSE_SHOWN)
-    all_untracked = nul_list(out(["ls-files", "--others", "--exclude-standard", "-z"]))
+    all_untracked = nul_list(["ls-files", "--others", "--exclude-standard", "-z"])
     untracked = all_untracked[:UNTRACKED_CAP]
     if len(all_untracked) > UNTRACKED_CAP:
         notes.append(f"untracked lists the first {UNTRACKED_CAP} of {len(all_untracked)} untracked files; "
@@ -2047,7 +2240,7 @@ def apply(plan_path: Path, opts: dict) -> dict:
                      + "; ".join(some))
     trailers = list(signed) + placed_credit_lines(plan, analysis, notes)
 
-    stamp = int(time.time())
+    stamp, tries = int(time.time()), 0
     while True:
         backup = f"refs/tidy-backup/{branch}/{stamp}"
         if not ok(["rev-parse", "-q", "--verify", backup]):
@@ -2057,10 +2250,25 @@ def apply(plan_path: Path, opts: dict) -> dict:
             if rc == 0:
                 break
             if not ok(["rev-parse", "-q", "--verify", backup]):
-                raise RuntimeError(f"git update-ref {backup} failed: {err.strip()}")
+                # Not taken by another run, and still not made. While several runs start at
+                # the same moment git can fail to lock the ref; that is a stop, not an error.
+                # Only that: any other failure (a ref in the way, a folder that cannot be
+                # written) is git's to explain.
+                if not HELD_LOCK.search(err):
+                    raise RuntimeError(f"git update-ref {backup} failed: {err.strip()}")
+                tries += 1
+                if tries > 5:
+                    raise Stop("git could not take the lock for this run's backup ref: another tidy run "
+                               "started here at the same moment, or a git that crashed left its `.lock` "
+                               f"file behind; nothing changed. git said: {err.strip()[-400:]}",
+                               next="Run it again. If it stops the same way and no other git is running "
+                                    "here, the user can delete the `.lock` file git names.")
+                time.sleep(0.2 * tries)
+                continue
         stamp += 1  # a second run in the same second keeps the first one's undo
-    state = {"pid": os.getpid(), "branch": branch, "orig": orig, "base": analysis["base"], "backup": backup,
-          "index": str(tidy_dir() / "index"), "worktree": None, "new": None}
+    state = {"pid": os.getpid(), "started": started(os.getpid()), "branch": branch, "orig": orig,
+             "base": analysis["base"], "backup": backup,
+             "index": str(tidy_dir() / "index"), "worktree": None, "new": None}
     try:
         write_state(state, first=True)
     except Stop:
@@ -2107,7 +2315,9 @@ def apply(plan_path: Path, opts: dict) -> dict:
         "after": [f"{short(c['sha'])} {c['subject']}" for c in made],
         "content": "same tree as before (every file and mode identical)",
         "checks": checks, "backup": backup,
-        "restore": f"git update-ref {shlex.quote(f'refs/heads/{branch}')} {shlex.quote(backup)}",
+        # The new tip goes last: git then moves the branch back only while it is still there,
+        # so commits added after the tidy are never dropped by the undo.
+        "restore": f"git update-ref {shlex.quote(f'refs/heads/{branch}')} {shlex.quote(backup)} {tip}",
         "restoreUntil": f"the backup is kept for {BACKUP_DAYS} days",
         "notes": notes,
     }
@@ -2246,8 +2456,13 @@ def main() -> int:
         if os.environ.get("GIT_OBJECT_DIRECTORY"):
             raise Stop("GIT_OBJECT_DIRECTORY is set, so new commits would be stored outside this "
                        "repository. Run tidy.py without it.")
-        rc, gitdir, _ = git(["rev-parse", "--absolute-git-dir"])
+        rc, gitdir, err = git(["rev-parse", "--absolute-git-dir"])
         if rc != 0 or not gitdir:
+            said = err.strip()
+            if said and "not a git repository" not in said.lower():
+                # git found a repository and refused it: a folder owned by another user, for
+                # one, as in a container. Its own words say what to do.
+                raise Stop(f"git would not open the repository at {REPO.as_posix()}: {said[-800:]}")
             raise Stop(f"{REPO.as_posix()} is not a git repository."
                        + (" GIT_DIR is not followed: pass --repo <the checkout's folder>."
                           if os.environ.get("GIT_DIR") else ""))

@@ -99,7 +99,7 @@ It needs Python 3.9 or newer and git 2.36 or newer, and works with no setup.
 
 ### How It Works
 
-1. **You ask before a push**, in your own words: *"tidy my commits"* or *"clean up these commits before I push"*. The agent also starts the skill without being asked, before any push of two or more commits.
+1. **You ask before a push**, in your own words: *"tidy my commits"* or *"clean up these commits before I push"*. The agent also starts the skill without being asked, before any push of two or more commits. To have it start only when you ask, delete the words `Use before pushing two or more commits, or` from the `description` line at the top of the skill's [`SKILL.md`](skills/tidy-commits/SKILL.md).
 2. **The agent reads the diff** and decides the grouping and the messages.
 3. **A bundled script does every git step**, so nothing is rebuilt by hand with `reset` or an interactive rebase. The script is [`tidy.py`](skills/tidy-commits/scripts/tidy.py).
 4. **You get a short report and one command to undo the run:**
@@ -107,7 +107,7 @@ It needs Python 3.9 or newer and git 2.36 or newer, and works with no setup.
    > **Tidy Commits: feat/export** — 8 commits became 3; same files, byte for byte; `npm run build` passed on each new commit.
 
    ```text
-   git update-ref refs/heads/feat/export refs/tidy-backup/feat/export/<time>
+   git update-ref refs/heads/feat/export refs/tidy-backup/feat/export/<time> <new tip>
    ```
 
 The agent pushes only if you asked for a push. Otherwise the tidied commits stay local until you say so.
@@ -120,7 +120,8 @@ When a rewrite would not be safe, for example when some of the commits also belo
 - **Your folder is not touched.** It never changes the working folder or the staging area. Uncommitted work, yours or another agent's, stays as it is.
 - **Nothing pushed is rewritten.** Only commits that are not on the remote yet are regrouped, so it never needs a force push. Commits by another author stay as they are too.
 - **Each new commit is checked.** The script runs the repository's build or typecheck command, which the agent picks, on each new commit in a throwaway checkout. If no check can run there, the report says the checks were skipped.
-- **One command to undo.** Each regroup prints an undo command and keeps the old commits for 30 days.
+- **One command to undo.** Each regroup prints an undo command and keeps the old commits for 30 days. The command refuses if you have committed on top since, so it never drops newer work.
+- **Author and date kept.** A new commit keeps the author of the commits it is made from, and the date of the newest one that touched its files. Where those commits carry more than one author name, the new ones are under your current name and the report says so.
 
 <details>
 <summary><b>More Guarantees</b></summary>
@@ -155,13 +156,13 @@ Everything it keeps is inside `.git`, and nothing is added to your working folde
 
 Tested on Linux, macOS and Windows. The per-commit checks run in bash; on Windows that is the bash that comes with Git for Windows.
 
-A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed under Settings in the skill's [SKILL.md](skills/tidy-commits/SKILL.md), and its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
+A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed in the skill's [settings.md](skills/tidy-commits/references/settings.md), and the rest of its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
 
 </details>
 
 ## Tests
 
-Every script that changes a repository is covered by tests, more than 230 so far. Every test builds its own git repository in a temporary folder, so the suite needs only Python and git. CI runs it on Linux, macOS and Windows.
+Every script that changes a repository is covered by tests, more than 230 so far. Every test builds its own git repository in a temporary folder, so the suite needs only Python and git. CI runs it on Linux, macOS and Windows, and once on git 2.36, the oldest version the skill supports.
 
 ```bash
 python -m unittest discover -s tests -v

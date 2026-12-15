@@ -75,3 +75,44 @@ jobs:
       # Standard library only, so there is nothing to install.
       - name: Run the tests
         run: python -B -m unittest discover -s tests -v
+
+  oldest-git:
+    name: Tests (oldest supported git, 2.36)
+    # The other jobs run whatever git the runner ships, which is always a recent one.
+    # The skill says it needs git 2.36 or newer, so one job runs the suite on exactly that.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OLD_GIT: 2.36.6
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/cache@v4
+        id: old-git
+        with:
+          path: ~/old-git
+          key: old-git-${{ env.OLD_GIT }}-ubuntu-24.04
+
+      # Built from the release tarball: no current system packages a git this old.
+      - name: Build git ${{ env.OLD_GIT }}
+        if: steps.old-git.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libcurl4-openssl-dev libssl-dev zlib1g-dev libexpat1-dev
+          curl -fsSL "https://mirrors.edge.kernel.org/pub/software/scm/git/git-${OLD_GIT}.tar.xz" | tar -xJ
+          make -C "git-${OLD_GIT}" -j"$(nproc)" prefix="$HOME/old-git" NO_GETTEXT=1 NO_TCLTK=1 NO_PERL=1 install
+
+      - name: Put it first on PATH
+        run: echo "$HOME/old-git/bin" >> "$GITHUB_PATH"
+
+      # Fails the job if the runner's own git is still the one found.
+      - name: Check the git version
+        run: git --version | grep -F "git version ${OLD_GIT}"
+
+      - name: Run the tests
+        run: python -B -m unittest discover -s tests -v
