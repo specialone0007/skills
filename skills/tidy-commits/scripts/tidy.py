@@ -317,9 +317,20 @@ def pointer_patterns() -> list[str]:
 
 # --- processes and the network ------------------------------------------------
 
-def win_job(pid: int):
+CREATE_SUSPENDED = 0x00000004  # Windows: the process is made, but runs only once resumed
+
+
+def win_job(pid: int, suspended: bool = False) -> tuple[object, bool]:
     """Windows: put a process in a job object of its own, so that everything it starts can be
-    ended in one call, whatever started it. None where that cannot be done."""
+    ended in one call, whatever started it. A process started suspended joins the job before
+    it runs a single instruction, so not even its first helper can start outside the job;
+    it is resumed here, joined or not.
+
+    Returns (job, running): the job is (kernel32, handle), or None where none could be made
+    (taskkill is still there); `running` is False only when a suspended process could not be
+    resumed, and the caller then ends it and starts it again the plain way."""
+    job = None
+    running = not suspended
     try:
         import ctypes
         k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -332,18 +343,26 @@ def win_job(pid: int):
         k.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         k.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         k.CloseHandle.argtypes = [ctypes.c_void_p]
-        job = k.CreateJobObjectW(None, None)
-        handle = k.OpenProcess(0x0101, 0, pid)  # PROCESS_TERMINATE | PROCESS_SET_QUOTA
-        joined = bool(job and handle and k.AssignProcessToJobObject(job, handle))
-        if handle:
+        # PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SUSPEND_RESUME
+        handle = k.OpenProcess(0x0901, 0, pid)
+        if not handle:
+            return None, running
+        try:
+            made = k.CreateJobObjectW(None, None)
+            if made and k.AssignProcessToJobObject(made, handle):
+                job = (k, made)
+            elif made:
+                k.CloseHandle(made)
+            if suspended:
+                nt = ctypes.WinDLL("ntdll")
+                nt.NtResumeProcess.restype = ctypes.c_long
+                nt.NtResumeProcess.argtypes = [ctypes.c_void_p]
+                running = nt.NtResumeProcess(handle) == 0
+        finally:
             k.CloseHandle(handle)
-        if joined:
-            return k, job
-        if job:
-            k.CloseHandle(job)
     except Exception:  # noqa: BLE001 -- the job is an extra; taskkill is still there
         pass
-    return None
+    return job, running
 
 
 def end_tree(proc: subprocess.Popen, job) -> None:
@@ -390,13 +409,28 @@ def net_git(args: list[str]) -> tuple[int, str]:
     fetch_timeout() seconds, helpers included (exit code 124). Output goes to a file, not a
     pipe: a helper that outlives git would hold a pipe open and keep the wait going."""
     limit = fetch_timeout()
-    own_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
-                 else {"start_new_session": True})
-    with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen([*GITC, *args], cwd=str(REPO), env=ENV,
+
+    def start(flags: int) -> subprocess.Popen:
+        own_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | flags} if os.name == "nt"
+                     else {"start_new_session": True})
+        return subprocess.Popen([*GITC, *args], cwd=str(REPO), env=ENV,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
                                 **own_group)
-        job = win_job(proc.pid) if os.name == "nt" else None
+
+    with tempfile.TemporaryFile() as err:
+        job = None
+        if os.name == "nt":
+            # Started suspended, so that git is in its job before it can start a helper.
+            proc = start(CREATE_SUSPENDED)
+            job, running = win_job(proc.pid, suspended=True)
+            if not running:  # it would never run: end it, and start it the plain way
+                end_tree(proc, job)
+                if job:
+                    job[0].CloseHandle(job[1])
+                proc = start(0)
+                job, _ = win_job(proc.pid)
+        else:
+            proc = start(0)
         try:
             rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
@@ -964,6 +998,13 @@ def long_form(path: str) -> str:
     return "\\\\?\\" + full
 
 
+def in_checkout(folder: str, name: str) -> str:
+    """The full path of `name`, its parts joined by `/`, inside the throwaway checkout, in
+    the long form. Windows takes a long-form path as it is, so its parts are joined with the
+    system's own separator, never `/`."""
+    return os.path.join(long_form(folder), *name.split("/"))
+
+
 def same_place(a: str, b: str) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
@@ -1101,7 +1142,7 @@ def checkout_paths(folder: str) -> tuple[set[str], set[str], set[str]]:
     todo = [""]
     while todo:
         rel = todo.pop()
-        full = os.path.join(folder, rel) if rel else folder
+        full = in_checkout(folder, rel) if rel else long_form(folder)
         if os.name != "nt":  # a check can leave a folder that cannot be listed or emptied
             mode = os.lstat(full).st_mode
             if mode & stat.S_IRWXU != stat.S_IRWXU:
@@ -1120,6 +1161,24 @@ def checkout_paths(folder: str) -> tuple[set[str], set[str], set[str]]:
             else:
                 files.add(name)
     return files, links, folders
+
+
+def clear_left(folder: str, files: list[str], folders: list[str]) -> bool:
+    """Delete what a check left in the throwaway checkout: `files` (files and links) and
+    `folders` (the deepest first), each a path from its top with `/` between the parts, as
+    checkout_paths names them. A folder that still holds something stays. Returns whether
+    any of `files` is still there; `?` stands for a checkout that could not be listed."""
+    for name in files:
+        try:
+            remove_entry(in_checkout(folder, name))
+        except OSError:
+            pass
+    for name in folders:
+        try:
+            os.rmdir(in_checkout(folder, name))
+        except OSError:
+            pass  # it holds a file of the commit, or a program still stands in it
+    return any(name == "?" or os.path.lexists(in_checkout(folder, name)) for name in files)
 
 
 def empty_folder(path: str, keep: tuple = ()) -> None:
@@ -2050,17 +2109,7 @@ def run_checks(state: dict, orig: str, made: list[dict], opts: dict) -> list[str
                 files, folders = left_by_check(was)
             except OSError:
                 files, folders = ["?"], []
-            for name in files:
-                try:
-                    remove_entry(os.path.join(folder, name))
-                except OSError:
-                    pass
-            for name in folders:
-                try:
-                    os.rmdir(os.path.join(folder, name))
-                except OSError:
-                    pass  # it holds a file of the commit, or a program still stands in it
-            if not any(name == "?" or os.path.lexists(os.path.join(folder, name)) for name in files):
+            if not clear_left(folder, files, folders):
                 break
             if again:
                 raise Stop("a check left files in the throwaway checkout that cannot be deleted, so "

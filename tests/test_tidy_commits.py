@@ -2868,6 +2868,48 @@ class RemoteCallTests(Sandbox):
         time.sleep(max(0.0, ended + 12 - time.time()))  # the stand-in would write 9 seconds from here
         self.assertFalse(late.exists(), "the stand-in remote went on running after the time limit")
 
+    @unittest.skipUnless(os.name == "nt", "the job object is Windows' own")
+    def test_a_helper_started_at_once_is_in_the_job_too(self) -> None:
+        # git starts its helper at once and may end before it: the helper then has no parent
+        # left, so only the job can still end it. The job must hold git before git runs.
+        tidy = load_script()
+        started, late = self.tmp / "started.txt", self.tmp / "late.txt"
+        helper = (f"import time; open(r'{started}', 'w').close(); time.sleep(8); "
+                  f"open(r'{late}', 'w').close()")
+        parent = (f"import os, subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {helper!r}]); "
+                  f"n = 0\nwhile not os.path.exists(r'{started}') and n < 300: time.sleep(0.1); n += 1")
+        proc = subprocess.Popen([sys.executable, "-c", parent], creationflags=tidy.CREATE_SUSPENDED)
+        self.addCleanup(proc.kill)
+        time.sleep(1)  # where the helper used to start outside the job; suspended, nothing runs
+        job, running = tidy.win_job(proc.pid, suspended=True)
+        self.assertTrue(running)
+        self.assertIsNotNone(job)
+        try:
+            proc.wait(timeout=30)  # the helper has started, and its parent is gone
+            self.assertTrue(started.exists())
+            job[0].TerminateJobObject(job[1], 1)
+        finally:
+            job[0].CloseHandle(job[1])
+        time.sleep(9)
+        self.assertFalse(late.exists(), "the helper was outside the job")
+
+    @unittest.skipUnless(os.name == "nt", "only Windows starts git suspended")
+    def test_a_git_that_cannot_be_resumed_is_started_again_the_plain_way(self) -> None:
+        self.make_repo()
+        tidy = load_script()
+        tidy.REPO = self.repo
+        asked: list[bool] = []
+        real = tidy.win_job
+
+        def cannot_resume(pid: int, suspended: bool = False):
+            asked.append(suspended)
+            return (None, False) if suspended else real(pid)
+
+        with mock.patch.object(tidy, "win_job", cannot_resume):
+            rc, why = tidy.net_git(["ls-remote", self.remote.as_posix()])
+        self.assertEqual(rc, 0, why)
+        self.assertEqual(asked, [True, False])
+
     def test_the_fetch_goes_to_the_remote_a_push_would_use(self) -> None:
         self.pushed_to_a_fork_only("remote.pushDefault", "fork")
         self.assertIn("nothing", self.inspect())  # so the fork was fetched, not origin
@@ -3071,6 +3113,52 @@ class LongPathTests(Sandbox):
             self.assertFalse(tidy.link_left(str(checkout)))
             tidy.empty_folder(str(checkout), keep=(".git",))
         self.assertEqual([entry.name for entry in checkout.iterdir()], [".git"])
+
+    @unittest.skipUnless(os.name == "nt", "the 260-character limit is Windows' own")
+    def test_what_a_check_left_past_the_old_limit_is_listed_and_deleted_before_the_next(self) -> None:
+        # The clean between two checks lists the checkout, then deletes entry by entry.
+        tidy = load_script()
+        checkout = self.tmp / "tidy-abcd1234"
+        parts = ["d" * 40] * 7
+        deep = "\\\\?\\" + str(checkout.joinpath(*parts))
+        os.makedirs(deep)
+        with open(deep + "\\file.txt", "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        (checkout / "kept.txt").write_text("k\n", encoding="utf-8")
+        (checkout / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        name = "/".join([*parts, "file.txt"])
+        self.assertGreater(len(str(checkout / name)), 300)
+
+        def limited(real):
+            def call(path, *args, **kw):
+                text = os.fspath(path)
+                if len(text) >= 260 and not text.startswith("\\\\?\\"):
+                    raise FileNotFoundError(3, "The system cannot find the path specified", text)
+                return real(path, *args, **kw)
+            return call
+
+        names = ("unlink", "rmdir", "scandir", "chmod", "lstat", "stat")
+        with contextlib.ExitStack() as stack:
+            for fn in names:
+                stack.enter_context(mock.patch.object(os, fn, limited(getattr(os, fn))))
+            files, links, folders = tidy.checkout_paths(str(checkout))
+            self.assertEqual(files, {"kept.txt", name})
+            self.assertEqual(links, set())
+            self.assertIn("/".join(parts), folders)
+            left = tidy.clear_left(str(checkout), [name], sorted(folders, key=lambda d: d.count("/"), reverse=True))
+            self.assertFalse(left)
+        self.assertEqual(sorted(entry.name for entry in checkout.iterdir()), [".git", "kept.txt"])
+
+    def test_a_checkout_that_could_not_be_listed_counts_as_not_clean(self) -> None:
+        self.assertTrue(load_script().clear_left(str(self.tmp / "tidy-abcd1234"), ["?"], []))
+
+    def test_a_name_inside_the_checkout_is_joined_with_the_systems_own_separator(self) -> None:
+        tidy = load_script()
+        joined = tidy.in_checkout(str(self.tmp / "tidy-abcd1234"), "node_modules/pkg/index.js")
+        self.assertTrue(joined.endswith(os.sep.join(["tidy-abcd1234", "node_modules", "pkg", "index.js"])), joined)
+        if os.name == "nt":
+            self.assertTrue(joined.startswith("\\\\?\\"), joined)
+            self.assertNotIn("/", joined)
 
     @unittest.skipUnless(os.name == "nt", "the long form is Windows' own")
     def test_the_long_form_of_a_drive_a_share_and_a_long_form_path(self) -> None:

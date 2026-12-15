@@ -2,6 +2,13 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3] - 2026-12-15
+
+### Fixed
+
+- `tidy-commits`: on Windows with the system's long-path setting off, a check that leaves a file with a path longer than 260 characters no longer stops the run before the next check. 0.1.2 fixed this for the end of the run only.
+- `tidy-commits`: on Windows, a fetch that passes its time limit now also ends a helper program git started in its first moments. Before, such a helper could keep running after the run gave up on the remote.
+
 ## [0.1.2] - 2026-12-15
 
 ### Fixed
@@ -39,6 +46,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.1.3]: https://github.com/specialone0007/skills/releases/tag/v0.1.3
 [0.1.2]: https://github.com/specialone0007/skills/releases/tag/v0.1.2
 [0.1.1]: https://github.com/specialone0007/skills/releases/tag/v0.1.1
 [0.1.0]: https://github.com/specialone0007/skills/releases/tag/v0.1.0
