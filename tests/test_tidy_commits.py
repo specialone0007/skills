@@ -2868,6 +2868,48 @@ class RemoteCallTests(Sandbox):
         time.sleep(max(0.0, ended + 12 - time.time()))  # the stand-in would write 9 seconds from here
         self.assertFalse(late.exists(), "the stand-in remote went on running after the time limit")
 
+    @unittest.skipUnless(os.name == "nt", "the job object is Windows' own")
+    def test_a_helper_started_at_once_is_in_the_job_too(self) -> None:
+        # git starts its helper at once and may end before it: the helper then has no parent
+        # left, so only the job can still end it. The job must hold git before git runs.
+        tidy = load_script()
+        started, late = self.tmp / "started.txt", self.tmp / "late.txt"
+        helper = (f"import time; open(r'{started}', 'w').close(); time.sleep(8); "
+                  f"open(r'{late}', 'w').close()")
+        parent = (f"import os, subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {helper!r}]); "
+                  f"n = 0\nwhile not os.path.exists(r'{started}') and n < 300: time.sleep(0.1); n += 1")
+        proc = subprocess.Popen([sys.executable, "-c", parent], creationflags=tidy.CREATE_SUSPENDED)
+        self.addCleanup(proc.kill)
+        time.sleep(1)  # where the helper used to start outside the job; suspended, nothing runs
+        job, running = tidy.win_job(proc.pid, suspended=True)
+        self.assertTrue(running)
+        self.assertIsNotNone(job)
+        try:
+            proc.wait(timeout=30)  # the helper has started, and its parent is gone
+            self.assertTrue(started.exists())
+            job[0].TerminateJobObject(job[1], 1)
+        finally:
+            job[0].CloseHandle(job[1])
+        time.sleep(9)
+        self.assertFalse(late.exists(), "the helper was outside the job")
+
+    @unittest.skipUnless(os.name == "nt", "only Windows starts git suspended")
+    def test_a_git_that_cannot_be_resumed_is_started_again_the_plain_way(self) -> None:
+        self.make_repo()
+        tidy = load_script()
+        tidy.REPO = self.repo
+        asked: list[bool] = []
+        real = tidy.win_job
+
+        def cannot_resume(pid: int, suspended: bool = False):
+            asked.append(suspended)
+            return (None, False) if suspended else real(pid)
+
+        with mock.patch.object(tidy, "win_job", cannot_resume):
+            rc, why = tidy.net_git(["ls-remote", self.remote.as_posix()])
+        self.assertEqual(rc, 0, why)
+        self.assertEqual(asked, [True, False])
+
     def test_the_fetch_goes_to_the_remote_a_push_would_use(self) -> None:
         self.pushed_to_a_fork_only("remote.pushDefault", "fork")
         self.assertIn("nothing", self.inspect())  # so the fork was fetched, not origin

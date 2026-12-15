@@ -7,6 +7,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 ### Fixed
 
 - `tidy-commits`: on Windows with the system's long-path setting off, a check that leaves a file with a path longer than 260 characters no longer stops the run before the next check. 0.1.2 fixed this for the end of the run only.
+- `tidy-commits`: on Windows, a fetch that passes its time limit now also ends a helper program git started in its first moments. Before, such a helper could keep running after the run gave up on the remote.
 
 ## [0.1.2] - 2026-12-15
 

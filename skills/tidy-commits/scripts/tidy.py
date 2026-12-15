@@ -317,9 +317,20 @@ def pointer_patterns() -> list[str]:
 
 # --- processes and the network ------------------------------------------------
 
-def win_job(pid: int):
+CREATE_SUSPENDED = 0x00000004  # Windows: the process is made, but runs only once resumed
+
+
+def win_job(pid: int, suspended: bool = False) -> tuple[object, bool]:
     """Windows: put a process in a job object of its own, so that everything it starts can be
-    ended in one call, whatever started it. None where that cannot be done."""
+    ended in one call, whatever started it. A process started suspended joins the job before
+    it runs a single instruction, so not even its first helper can start outside the job;
+    it is resumed here, joined or not.
+
+    Returns (job, running): the job is (kernel32, handle), or None where none could be made
+    (taskkill is still there); `running` is False only when a suspended process could not be
+    resumed, and the caller then ends it and starts it again the plain way."""
+    job = None
+    running = not suspended
     try:
         import ctypes
         k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -332,18 +343,26 @@ def win_job(pid: int):
         k.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         k.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
         k.CloseHandle.argtypes = [ctypes.c_void_p]
-        job = k.CreateJobObjectW(None, None)
-        handle = k.OpenProcess(0x0101, 0, pid)  # PROCESS_TERMINATE | PROCESS_SET_QUOTA
-        joined = bool(job and handle and k.AssignProcessToJobObject(job, handle))
-        if handle:
+        # PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SUSPEND_RESUME
+        handle = k.OpenProcess(0x0901, 0, pid)
+        if not handle:
+            return None, running
+        try:
+            made = k.CreateJobObjectW(None, None)
+            if made and k.AssignProcessToJobObject(made, handle):
+                job = (k, made)
+            elif made:
+                k.CloseHandle(made)
+            if suspended:
+                nt = ctypes.WinDLL("ntdll")
+                nt.NtResumeProcess.restype = ctypes.c_long
+                nt.NtResumeProcess.argtypes = [ctypes.c_void_p]
+                running = nt.NtResumeProcess(handle) == 0
+        finally:
             k.CloseHandle(handle)
-        if joined:
-            return k, job
-        if job:
-            k.CloseHandle(job)
     except Exception:  # noqa: BLE001 -- the job is an extra; taskkill is still there
         pass
-    return None
+    return job, running
 
 
 def end_tree(proc: subprocess.Popen, job) -> None:
@@ -390,13 +409,28 @@ def net_git(args: list[str]) -> tuple[int, str]:
     fetch_timeout() seconds, helpers included (exit code 124). Output goes to a file, not a
     pipe: a helper that outlives git would hold a pipe open and keep the wait going."""
     limit = fetch_timeout()
-    own_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
-                 else {"start_new_session": True})
-    with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen([*GITC, *args], cwd=str(REPO), env=ENV,
+
+    def start(flags: int) -> subprocess.Popen:
+        own_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | flags} if os.name == "nt"
+                     else {"start_new_session": True})
+        return subprocess.Popen([*GITC, *args], cwd=str(REPO), env=ENV,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
                                 **own_group)
-        job = win_job(proc.pid) if os.name == "nt" else None
+
+    with tempfile.TemporaryFile() as err:
+        job = None
+        if os.name == "nt":
+            # Started suspended, so that git is in its job before it can start a helper.
+            proc = start(CREATE_SUSPENDED)
+            job, running = win_job(proc.pid, suspended=True)
+            if not running:  # it would never run: end it, and start it the plain way
+                end_tree(proc, job)
+                if job:
+                    job[0].CloseHandle(job[1])
+                proc = start(0)
+                job, _ = win_job(proc.pid)
+        else:
+            proc = start(0)
         try:
             rc = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
