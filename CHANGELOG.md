@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- `github-recap`: a new skill that makes a short video of the signed-in account's year on GitHub, with every number read from GitHub. It asks five questions, shows the cards as stills to approve, then renders a 1080x1350 MP4 with a generated soundtrack.
+
 ## [0.1.3] - 2026-12-15
 
 ### Fixed
@@ -46,6 +52,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.2.0]: https://github.com/specialone0007/skills/releases/tag/v0.2.0
 [0.1.3]: https://github.com/specialone0007/skills/releases/tag/v0.1.3
 [0.1.2]: https://github.com/specialone0007/skills/releases/tag/v0.1.2
 [0.1.1]: https://github.com/specialone0007/skills/releases/tag/v0.1.1

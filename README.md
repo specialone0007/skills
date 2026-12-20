@@ -2,7 +2,7 @@
 
 <p align="center">
   Agent skills for daily engineering work, by <a href="https://www.linkedin.com/in/furkanreha">Furkan Reha</a>.<br>
-  Each one was used every day on real repositories before it was released.
+  Each engineering skill was used every day on real repositories before it was released.
 </p>
 
 <p align="center">
@@ -77,6 +77,7 @@ claude plugin uninstall specialone0007-skills@specialone0007
 | Skill | What It Does | Since |
 | --- | --- | --- |
 | [`tidy-commits`](#tidy-commits) | Regroups a pile of small commits into a few logical ones before a push | [0.1.0](https://github.com/specialone0007/skills/releases/tag/v0.1.0) |
+| [`github-recap`](#github-recap) | Makes a short video of your year on GitHub, every number from GitHub itself | [0.2.0](https://github.com/specialone0007/skills/releases/tag/v0.2.0) |
 
 More skills follow, one at a time. None assumes a framework, a language or a folder layout: each reads the conventions from the repository it runs in.
 
@@ -159,6 +160,22 @@ Tested on Linux, macOS and Windows. The per-commit checks run in bash; on Window
 A few optional git settings adapt it to your habits, such as which repositories must use `type(scope): subject` messages. They are listed in the skill's [settings.md](skills/tidy-commits/references/settings.md), and the rest of its [references](skills/tidy-commits/references/) folder covers the rarer cases: the stops that need a decision from you, credit lines, and unusual clones.
 
 </details>
+
+## GitHub Recap
+
+A video of about two minutes on your year on GitHub: contributions, your longest streak, the hours you code, your top repos and languages, pull requests and code review, in 1080x1350 for a LinkedIn or X post, with a soundtrack made on your computer.
+
+Every number on screen comes from GitHub, read through the `gh` CLI for the account it is signed in to. Nothing is typed in by hand.
+
+It needs the `gh` CLI signed in (with the `repo` scope for private repos), Node.js 22 or newer, Python 3.9 or newer with numpy, scipy and Pillow, ffmpeg, and Chrome, Chromium or Edge. The skill checks all of them first and tells you what is missing.
+
+### How It Works
+
+1. **You ask**, in your own words: *"make my GitHub recap"*.
+2. **Five short questions**: the year, whether private repo names show (hidden by default, shown as "and 3 private repos"), repos to leave out of the numbers, the soundtrack (calm, bright or none) and the colour theme (classic, light or GitHub green).
+3. **The stats are gathered** from GitHub. A busy year takes a few minutes.
+4. **You see every card as a still** on one sheet, and can change the theme or the repo names before anything renders.
+5. **The video renders** in 15 to 40 minutes, depending on the computer, into a `github-recap-<year>` folder: the video, a silent copy and the stats behind every card. A new soundtrack on the finished video takes under a minute.
 
 ## Tests
 

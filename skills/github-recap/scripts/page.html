@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Year on GitHub, compiled</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #stage { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: #000;
+    font-family: "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif; transform-origin: top left; }
+  .card { position: absolute; inset: 0; overflow: hidden; padding: 150px 90px 120px; box-sizing: border-box;
+    display: flex; flex-direction: column; justify-content: center; visibility: hidden;
+    background: var(--bg); color: var(--fg); }
+  .big { font-family: Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+    font-variation-settings: "wdth" 75, "wght" 700; font-weight: 700; font-stretch: condensed;
+    line-height: .86; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+  [data-count], [data-roll] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card, [data-in], [data-deco] { will-change: transform, opacity; }
+  .col { display: inline-block; position: relative; mask-repeat: no-repeat; }
+  .col .ph { visibility: hidden; }
+  .col .probe { display: inline-block; width: 0; height: 0; }
+  .col .strip { position: absolute; left: 0; top: 0; will-change: transform; }
+  .kicker { font-size: 46px; font-weight: 600; letter-spacing: .5px; margin-bottom: 28px; }
+  .num { font-size: 300px; }
+  .mid { font-size: 150px; }
+  .ac { color: var(--ac); }
+  .sub { font-size: 52px; font-weight: 600; line-height: 1.18; margin-top: 36px; }
+  .small { font-size: 38px; font-weight: 500; line-height: 1.3; margin-top: 24px; opacity: .85; }
+  .pill { display: inline-block; padding: 12px 28px; border-radius: 999px; font-size: 34px; font-weight: 700;
+    margin-top: 40px; align-self: flex-start; background: var(--pill-bg); color: var(--pill-fg); }
+  .blob { position: absolute; border-radius: 50%; pointer-events: none; }
+  .ring { position: absolute; border-radius: 50%; border: 26px solid; pointer-events: none; }
+  .hud { position: absolute; inset: 0; z-index: 999; pointer-events: none; }
+  .hud-bars { position: absolute; top: 40px; left: 40px; right: 40px; display: flex; gap: 8px; }
+  .hud-bars div { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; }
+  .hud-bars div i { display: block; height: 100%; width: 0; }
+  .hud-foot { position: absolute; bottom: 44px; left: 90px; right: 90px; display: flex;
+    justify-content: space-between; font-size: 28px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+  .hist { display: flex; align-items: flex-end; gap: 7px; height: 360px; margin-top: 46px; }
+  .hist div { flex: 1; border-radius: 6px 6px 0 0; background: var(--mute); }
+  .hist div.hi { background: var(--ac); }
+  .hist-labels { display: flex; gap: 7px; margin-top: 12px; font-size: 30px; font-weight: 700; }
+  .hist-labels span { flex: 1; text-align: center; opacity: .75; }
+  .hist-axis { display: flex; justify-content: space-between; font-size: 28px; font-weight: 600; margin-top: 12px; opacity: .7; }
+  .row { display: flex; align-items: center; gap: 26px; margin-top: 30px; }
+  .row .name { width: 330px; font-size: 52px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .track { flex: 1; height: 64px; border-radius: 14px; overflow: hidden; background: var(--track); }
+  .row .fill { height: 100%; border-radius: 14px; transform-origin: left; background: var(--fg); }
+  .row .fill.hi { background: var(--ac); }
+  .row .val { width: 200px; text-align: right; font-size: 56px; }
+  .yr { display: flex; flex-direction: column; gap: 22px; margin-top: 44px; }
+  .half { display: grid; gap: 5px; }
+  .half i { border-radius: 6px; will-change: transform, opacity, filter; }
+  .cursor { display: inline-block; width: .42em; height: .8em; margin-left: 14px; background: var(--ac); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="blurs"></defs></svg>
+<div id="stage">
+</div>
+<script>
+// record.mjs puts window.STATS (from gather.py) and window.RECAP (the user's answers) on the page
+const S = window.STATS, R = window.RECAP || {};
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+// ---------- colour themes. Each card has a role; a theme gives every role its colours.
+// bg, fg: the card; ac: its accent; ac2: a second accent; mute: chart bars that are not the winner;
+// track: the empty part of a row; pill: [background, text]. heat: the year grid, empty day first.
+const THEMES = {
+  classic: {
+    heat: ['rgba(255,255,255,.07)', '#6B2312', '#B8381C', '#FF5A36', '#FFD23F'], glow: '255,210,63',
+    intro:   { bg: '#1A1AFF', fg: '#F4F1E8', ac: '#C6FF3D' },
+    contrib: { bg: '#C6FF3D', fg: '#111', ac: '#1A1AFF' },
+    days:    { bg: '#111', fg: '#F4F1E8', ac: '#FF5A36', pill: ['#FFD23F', '#111'] },
+    brk:     { bg: '#F4F1E8', fg: '#111', ac: '#FF5A36', pill: ['#111', '#F4F1E8'] },
+    month:   { bg: '#7B2FF7', fg: '#fff', ac: '#C6FF3D', mute: 'rgba(255,255,255,.28)' },
+    hour:    { bg: '#111', fg: '#F4F1E8', ac: '#C6FF3D', mute: '#3a3a3a' },
+    weekday: { bg: '#C6FF3D', fg: '#111', ac: '#7B2FF7', mute: 'rgba(0,0,0,.22)' },
+    repos:   { bg: '#FF9EDB', fg: '#111', ac: '#1A1AFF', track: 'rgba(0,0,0,.08)' },
+    lang:    { bg: '#FF5A36', fg: '#111', ac: '#F4F1E8', track: 'rgba(0,0,0,.12)' },
+    prs:     { bg: '#0E7C66', fg: '#F4F1E8', ac: '#C6FF3D' },
+    review:  { bg: '#F4F1E8', fg: '#111', ac: '#0E7C66' },
+    types:   { bg: '#111', fg: '#F4F1E8', ac: '#FF5A36', ac2: '#C6FF3D', track: 'rgba(255,255,255,.08)' },
+    count:   { bg: '#FFD23F', fg: '#111', ac: '#D7341A', pill: ['#111', '#FFD23F'] },
+    persona: { bg: '#7B2FF7', fg: '#fff', ac: '#C6FF3D' },
+    outro:   { bg: '#111', fg: '#F4F1E8', ac: '#C6FF3D' },
+  },
+  light: {
+    heat: ['rgba(0,0,0,.06)', '#FFD8C9', '#FF9C7C', '#F2542D', '#B8301A'], glow: '242,84,45',
+    intro:   { bg: '#F4F1E8', fg: '#111', ac: '#1A1AFF' },
+    contrib: { bg: '#FFFFFF', fg: '#111', ac: '#1A1AFF' },
+    days:    { bg: '#FBFAF6', fg: '#111', ac: '#E0431F', pill: ['#111', '#FBFAF6'] },
+    brk:     { bg: '#EAF0FF', fg: '#111', ac: '#1A1AFF', pill: ['#111', '#EAF0FF'] },
+    month:   { bg: '#F3ECFF', fg: '#111', ac: '#7B2FF7', mute: 'rgba(0,0,0,.12)' },
+    hour:    { bg: '#FFFFFF', fg: '#111', ac: '#0E7C66', mute: 'rgba(0,0,0,.12)' },
+    weekday: { bg: '#E6F5EF', fg: '#111', ac: '#0E7C66', mute: 'rgba(0,0,0,.14)' },
+    repos:   { bg: '#FFE9F5', fg: '#111', ac: '#C2187A', track: 'rgba(0,0,0,.07)' },
+    lang:    { bg: '#FFF1EB', fg: '#111', ac: '#E0431F', track: 'rgba(0,0,0,.08)' },
+    prs:     { bg: '#E6F5EF', fg: '#111', ac: '#0E7C66' },
+    review:  { bg: '#F4F1E8', fg: '#111', ac: '#1A1AFF' },
+    types:   { bg: '#FFFFFF', fg: '#111', ac: '#E0431F', ac2: '#0E7C66', track: 'rgba(0,0,0,.07)' },
+    count:   { bg: '#FFF4D6', fg: '#111', ac: '#C0392B', pill: ['#111', '#FFF4D6'] },
+    persona: { bg: '#F3ECFF', fg: '#111', ac: '#7B2FF7' },
+    outro:   { bg: '#F4F1E8', fg: '#111', ac: '#1A1AFF' },
+  },
+  green: {
+    heat: ['#161B22', '#0E4429', '#006D32', '#26A641', '#39D353'], glow: '57,211,83',
+    intro:   { bg: '#0D1117', fg: '#E6EDF3', ac: '#39D353' },
+    contrib: { bg: '#39D353', fg: '#0D1117', ac: '#0E4429' },
+    days:    { bg: '#0D1117', fg: '#E6EDF3', ac: '#39D353', pill: ['#39D353', '#0D1117'] },
+    brk:     { bg: '#161B22', fg: '#E6EDF3', ac: '#39D353', pill: ['#39D353', '#0D1117'] },
+    month:   { bg: '#0E4429', fg: '#E6EDF3', ac: '#39D353', mute: 'rgba(230,237,243,.22)' },
+    hour:    { bg: '#0D1117', fg: '#E6EDF3', ac: '#39D353', mute: '#21262D' },
+    weekday: { bg: '#26A641', fg: '#0D1117', ac: '#FFFFFF', mute: 'rgba(13,17,23,.25)' },
+    repos:   { bg: '#161B22', fg: '#E6EDF3', ac: '#39D353', track: 'rgba(230,237,243,.08)' },
+    lang:    { bg: '#0E4429', fg: '#E6EDF3', ac: '#39D353', track: 'rgba(230,237,243,.1)' },
+    prs:     { bg: '#0D1117', fg: '#E6EDF3', ac: '#39D353' },
+    review:  { bg: '#161B22', fg: '#E6EDF3', ac: '#39D353' },
+    types:   { bg: '#0D1117', fg: '#E6EDF3', ac: '#F85149', ac2: '#39D353', track: 'rgba(230,237,243,.08)' },
+    count:   { bg: '#39D353', fg: '#0D1117', ac: '#0E4429', pill: ['#0D1117', '#39D353'] },
+    persona: { bg: '#0E4429', fg: '#E6EDF3', ac: '#39D353' },
+    outro:   { bg: '#0D1117', fg: '#E6EDF3', ac: '#39D353' },
+  },
+};
+const THEME = THEMES[R.theme] || THEMES.classic;
+
+const W = 1080, H = 1350, REVEAL = 1.3;
+const BPM = 120, BEAT = 60 / BPM, BAR = 4 * BEAT; // 2 s a bar; every card lasts whole bars so cuts land on the beat
+const TRANS = 2 * BEAT;                            // the slide runs over the two beats before the cut and lands on the downbeat
+const INTRO_BARS = 2;
+const FADE = 1.2;                                  // the last seconds fade to black, sound with them
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const pad = h => String(h).padStart(2, '0') + ':00';
+const topMonth = S.months.map((v, i) => i).sort((a, b) => S.months[b] - S.months[a])[0];
+const maxMonth = Math.max(1, ...S.months), maxHour = Math.max(1, ...S.hours);
+const fix = S.types.fix || 0, feat = S.types.feat || 0;
+const dm = iso => `${+iso.slice(8)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
+const brk = S.longest_break;
+const brkText = !brk ? '' : brk.from === brk.to ? `${dm(brk.from)}.`
+  : brk.from.slice(5, 7) === brk.to.slice(5, 7) ? `${+brk.from.slice(8)} to ${dm(brk.to)}.` : `${dm(brk.from)} to ${dm(brk.to)}.`;
+// a short break at the edge of the year is the holidays; a long one that runs into it is not
+const newYear = brk && brk.days <= 14 && (brk.from.endsWith('-01-01') || brk.to.endsWith('-12-31'));
+const weekOrder = [1, 2, 3, 4, 5, 6, 0], maxWd = Math.max(1, ...S.weekdays);
+const langs = (S.languages || []).slice(0, 4), maxLang = langs.length ? langs[0].share : 1;
+const yearDone = S.as_of >= `${S.year}-12-31`;
+
+// ---------- repo names. Private names are hidden unless the user chose to show them; a hidden repo
+// is never named, it only counts in the "and N private repos" line.
+// repoNames is pure and tested in tests/test_github_recap.py, which runs the text between the markers.
+// names:start
+function repoNames(top, names, esc) {
+  const shown = r => !r.private || names === 'show' || (Array.isArray(names) && names.includes(r.name));
+  const named = top.filter(shown);
+  const topName = !top.length ? '' : shown(top[0]) ? `${esc(top[0].name)}.` : named.length ? 'a private repo.' : 'private repos.';
+  return { named, hiddenCount: top.length - named.length, topName };
+}
+// names:end
+const allRepos = S.top_repos.slice(0, 5), maxRepo = allRepos.length ? allRepos[0].commits : 1;
+const { named, hiddenCount, topName } = repoNames(allRepos, R.names, esc);
+
+// ---------- the year as a grid of days. Colours are quartiles of the user's own active days, so each
+// colour holds about a quarter of them (GitHub's levels put most of a heavy year in the dimmest one).
+const HEAT = THEME.heat;
+const dayCounts = S.calendar.counts;
+const activeSorted = dayCounts.filter(n => n > 0).sort((a, b) => a - b);
+const quart = [.25, .5, .75].map(q => activeSorted[Math.floor(q * activeSorted.length)] || 1);
+const heat = n => n <= 0 ? 0 : n < quart[0] ? 1 : n < quart[1] ? 2 : n < quart[2] ? 3 : 4;
+const fw = S.calendar.first_weekday;
+// the grid starts on the Sunday on or before 1 January, so every day has its square; slots before
+// 1 January and after the last day stay empty
+const GRID_COLS = Math.max(1, Math.ceil((dayCounts.length + fw) / 14));
+const GRID_CELL = Math.min(60, (900 - (GRID_COLS - 1) * 5) / GRID_COLS);
+const streakRun = (() => {
+  let best = [0, -1], from = 0;
+  dayCounts.forEach((n, i) => {
+    if (!n) { from = i + 1; return; }
+    if (i - from > best[1] - best[0]) best = [from, i];
+  });
+  return best;
+})();
+const yearGrid = () => {
+  const halves = [[], []];
+  for (let i = 0; i < dayCounts.length; i++) {
+    const slot = i + fw, w = Math.floor(slot / 7), d = slot % 7, h = w < GRID_COLS ? 0 : 1;
+    const n = dayCounts[i], l = heat(n), inRun = i >= streakRun[0] && i <= streakRun[1];
+    halves[h].push(`<i data-cell data-w="${w}" data-l="${l}" data-n="${n}"${inRun ? ' data-s' : ''} style="grid-row:${d + 1};grid-column:${w - h * GRID_COLS + 1};background:${HEAT[l]}"></i>`);
+  }
+  const grid = `grid-template-columns:repeat(${GRID_COLS},${GRID_CELL.toFixed(2)}px);grid-template-rows:repeat(7,${GRID_CELL.toFixed(2)}px)`;
+  return `<div class="yr" data-in=".5">${halves.map(c => `<div class="half" style="${grid}">${c.join('')}</div>`).join('')}</div>`;
+};
+
+// ---------- coding personality: named by gather.py, which scores every type the same way
+const { name: persona, line: why } = S.persona;
+
+
+// every card: its role (for the theme), how many bars at least, its decoration, and its content.
+// A card whose data is missing is left out.
+const cards = [
+  { role: 'intro', bars: 2, deco: 'ring', html: `
+    <div class="kicker" data-in=".3">${esc(S.name)}'s</div>
+    <div class="big num" data-in=".5" style="font-size:360px">${S.year}</div>
+    <div class="big mid ac" data-in=".9">compiled<span class="cursor" data-blink></span></div>
+    <div class="sub" data-in="1.5">A year on GitHub, in numbers.</div>` },
+  S.contributions > 0 && { role: 'contrib', bars: 3, deco: 'blob', html: `
+    <div class="kicker" data-in=".3">This year I made</div>
+    <div class="big num" data-in=".4" data-count="${S.contributions}">0</div>
+    <div class="sub" data-in="1.0">contributions on GitHub.</div>
+    ${S.private > 0 ? `<div class="sub ac" data-in="1.8"><span data-count="${S.private}">0</span> of them you never saw. They're private.</div>` : ''}` },
+  S.active_days > 0 && { role: 'days', bars: 5, deco: 'none', html: `
+    <div class="kicker" data-in=".3">I showed up on</div>
+    <div class="big num ac" data-in=".4" style="font-size:230px"><span data-count="${S.active_days}" data-sync="grid">0</span><span style="font-size:110px"> days</span></div>
+    <div class="small" data-in=".9">out of ${S.days_so_far}${yearDone ? '' : ' so far'}. Every square is one day.</div>
+    ${yearGrid()}
+    ${S.streak > 1 ? `<div class="pill" data-in="5.0" data-hl>Longest streak: ${S.streak} days in a row</div>` : ''}` },
+  brk && brk.days > 0 && { role: 'brk', bars: 3, deco: 'ring', html: `
+    <div class="kicker" data-in=".3">My longest break all year</div>
+    <div class="big num" data-in=".4"><span data-count="${brk.days}">0</span><span style="font-size:130px"> ${brk.days === 1 ? 'day' : 'days'}</span></div>
+    <div class="sub" data-in="1.1">${brkText}</div>
+    ${newYear ? `<div class="pill" data-in="1.9">That was New Year.</div>` : ''}` },
+  S.contributions > 0 && { role: 'month', bars: 4, deco: 'none', html: `
+    <div class="kicker" data-in=".3">My busiest month</div>
+    <div class="big mid ac" data-in=".4">${MONTHS[topMonth]}.</div>
+    <div class="sub" data-in=".9"><span data-count="${S.months[topMonth]}">0</span> contributions.</div>
+    <div class="hist" data-in=".6" style="height:330px">${S.months.map((v, i) => `<div${i === topMonth ? ' class="hi"' : ''} data-bar="${v / maxMonth}" data-bi="${i * 2}"></div>`).join('')}</div>
+    <div class="hist-labels" data-in=".7">${MONTHS.map(m => `<span>${m[0]}</span>`).join('')}</div>` },
+  S.commits_read > 0 && { role: 'hour', bars: 4, deco: 'none', html: `
+    <div class="kicker" data-in=".3">My peak coding hour</div>
+    <div class="big num ac" data-in=".4" data-roll="${pad(S.peak_hour)}">${pad(S.peak_hour)}</div>
+    <div class="hist" data-in=".6">${S.hours.map((v, i) => `<div${i === S.peak_hour || i === S.second_peak ? ' class="hi"' : ''} data-bar="${v / maxHour}" data-bi="${i}"></div>`).join('')}</div>
+    <div class="hist-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+    ${S.second_peak != null ? `<div class="sub" data-in="2.0">Second peak? <span class="ac">${pad(S.second_peak)}.</span></div>` : ''}` },
+  S.contributions > 0 && { role: 'weekday', bars: 3, deco: 'none', html: `
+    <div class="kicker" data-in=".3">My busiest day of the week</div>
+    <div class="big mid ac" data-in=".4">${DOW[S.busiest_weekday]}.</div>
+    <div class="hist" data-in=".7" style="height:300px">${weekOrder.map((d, i) => `<div${d === S.busiest_weekday ? ' class="hi"' : ''} data-bar="${S.weekdays[d] / maxWd}" data-bi="${i * 2}"></div>`).join('')}</div>
+    <div class="hist-labels" data-in=".8">${weekOrder.map(d => `<span>${DOW[d][0]}</span>`).join('')}</div>
+    ${S.weekend_share > 0 ? `<div class="small" data-in="2.3">${S.weekend_share}% of my year happened on weekends.</div>` : ''}` },
+  allRepos.length > 0 && { role: 'repos', bars: 4, deco: 'blob', html: `
+    <div class="kicker" data-in=".3">Most of my commits went to</div>
+    <div class="big mid ac" data-in=".4">${topName}</div>
+    ${named.length ? named.map((r, i) => `<div class="row" data-in="${.8 + i * .25}"><div class="name">${esc(r.name)}</div>
+      <div class="track"><div class="fill${r === allRepos[0] ? ' hi' : ''}" data-fill="${r.commits / maxRepo}"></div></div>
+      <div class="val big" data-count="${r.commits}">0</div></div>`).join('')
+      : `<div class="sub" data-in="1.1">The names stay private.</div>`}
+    ${named.length && hiddenCount ? `<div class="small" data-in="${.8 + named.length * .25 + .4}">and ${hiddenCount} private ${hiddenCount === 1 ? 'repo' : 'repos'}</div>` : ''}` },
+  langs.length > 0 && { role: 'lang', bars: 4, deco: 'blob', html: `
+    <div class="kicker" data-in=".3">My language of the year</div>
+    <div class="big mid ac" data-in=".4">${langs[0].name}.</div>
+    ${langs.map((l, i) => `<div class="row" data-in="${.8 + i * .25}"><div class="name">${l.name}</div>
+      <div class="track"><div class="fill${i === 0 ? ' hi' : ''}" data-fill="${l.share / maxLang}"></div></div>
+      <div class="val big"><span data-count="${l.share}">0</span>%</div></div>`).join('')}
+    <div class="small" data-in="2.9">By lines I added in ${fmt(S.language_prs)} merged pull requests.</div>` },
+  S.prs > 0 && { role: 'prs', bars: 3, deco: 'blob', html: `
+    <div class="kicker" data-in=".3">Pull requests I opened</div>
+    <div class="big num" data-in=".4" data-count="${S.prs}">0</div>
+    <div class="sub" data-in="1.0"><span class="ac"><span data-count="${S.merged}">0</span> merged.</span> That's ${Math.round(100 * S.merged / S.prs)}%.</div>` },
+  S.review && (S.review.commented_prs || S.review.reviewed_others) && { role: 'review', bars: 3, deco: 'ring', html: `
+    <div class="kicker" data-in=".3">Code review</div>
+    <div class="big num" data-in=".4" data-count="${Math.max(S.review.commented_prs, S.review.reviewed_others)}">0</div>
+    <div class="sub" data-in="1.1">pull requests I reviewed and commented on.</div>` },
+  fix + feat >= 10 && { role: 'types', bars: 3, deco: 'none', html: `
+    <div class="kicker" data-in=".3">Honest stat of the year</div>
+    <div class="big mid" data-in=".4">${fix >= feat ? 'I fixed more than I built.' : 'I built more than I fixed.'}</div>
+    <div class="row" data-in=".8"><div class="name" style="color:var(--ac);width:170px">fix</div><div class="track"><div class="fill" data-fill="${fix / Math.max(fix, feat)}" style="background:var(--ac)"></div></div><div class="val big" data-count="${fix}">0</div></div>
+    <div class="row" data-in="1.0"><div class="name" style="color:var(--ac2);width:170px">feat</div><div class="track"><div class="fill" data-fill="${feat / Math.max(fix, feat)}" style="background:var(--ac2)"></div></div><div class="val big" data-count="${feat}">0</div></div>
+    <div class="small" data-in="1.9">Commits by type, read from their messages.</div>` },
+  S.repos_with_commits > 0 && { role: 'count', bars: 3, deco: 'ring', html: `
+    <div class="kicker" data-in=".3">I committed to</div>
+    <div class="big num" data-in=".4"><span data-count="${S.repos_with_commits}">0</span><span style="font-size:130px"> ${S.repos_with_commits === 1 ? 'repo' : 'repos'}</span></div>
+    ${S.new_repos > 0 ? `<div class="sub" data-in="1.0">${S.new_repos} of them brand new this year.</div>` : ''}
+    ${S.releases > 0 ? `<div class="pill" data-in="1.7">${S.releases} ${S.releases === 1 ? 'release' : 'releases'} shipped</div>` : ''}` },
+  { role: 'persona', bars: 3, deco: 'blob', html: `
+    <div class="kicker" data-in=".3">My coding personality</div>
+    <div class="big mid ac" data-in=".5">${esc(persona).replace(/(\S+-\S+)/g, '<span style="white-space:nowrap">$1</span>')}</div>
+    <div class="sub" data-in="1.2">${esc(why).split(/(?<=\.) /).join('<br>')}</div>` },
+  { role: 'outro', bars: 3, deco: 'ring', html: `
+    <div class="big mid" data-in=".3">Thanks for following along.</div>
+    <div class="sub ac" data-in="1.0">See you in ${S.year + 1}.</div>
+    <div class="small" data-in="1.6">github.com/${esc(S.login)}</div>` },
+].filter(Boolean);
+
+const luminance = hex => {
+  const m = hex.replace('#', ''), f = m.length === 3 ? [...m].map(c => c + c).join('') : m.slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const stage = document.getElementById('stage');
+cards.forEach((c, i) => {
+  const p = THEME[c.role];
+  c.fg = p.fg; c.dark = luminance(p.fg) < 0.5;
+  const el = document.createElement('div');
+  el.className = 'card';
+  const vars = { bg: p.bg, fg: p.fg, ac: p.ac, ac2: p.ac2 || p.ac,
+    mute: p.mute || `color-mix(in srgb, ${p.fg} 25%, transparent)`,
+    track: p.track || `color-mix(in srgb, ${p.fg} 10%, transparent)`,
+    'pill-bg': (p.pill || [p.fg])[0], 'pill-fg': (p.pill || [p.fg, p.bg])[1] };
+  Object.entries(vars).forEach(([k, v]) => el.style.setProperty('--' + k, v));
+  el.style.zIndex = i + 1;
+  if (c.deco === 'blob') el.innerHTML += `<div class="blob" data-deco style="width:700px;height:700px;right:-280px;top:-330px;background:var(--ac);opacity:.18"></div>`;
+  if (c.deco === 'ring') el.innerHTML += `<div class="ring" data-deco style="width:560px;height:560px;right:-250px;top:-280px;border-color:var(--ac);opacity:.35"></div>`;
+  el.innerHTML += c.html;
+  // Each card carries its own progress bars and footer in its own colours, held still on screen
+  // while the card moves (render undoes the card's motion on them). The card's edge then decides
+  // which colours show at every pixel, so nothing changes colour before the new card covers it.
+  const hud = document.createElement('div'); hud.className = 'hud';
+  hud.innerHTML = `<div class="hud-bars">${cards.map(() => '<div><i></i></div>').join('')}</div>`
+    + '<div class="hud-foot"><span></span><span></span></div>';
+  const [fName, fTitle] = hud.querySelectorAll('.hud-foot span');
+  fName.textContent = S.name; fTitle.textContent = `${S.year}, compiled`;
+  hud.querySelector('.hud-foot').style.color = p.fg;
+  hud.querySelectorAll('.hud-bars div').forEach(d => d.style.background = c.dark ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.3)');
+  hud.querySelectorAll('.hud-bars i').forEach(f => f.style.background = p.fg);
+  el.appendChild(hud);
+  stage.appendChild(el);
+  c.el = el; c.hud = hud; c.fills = [...hud.querySelectorAll('.hud-bars i')];
+});
+
+// Snap every reveal to a beat: keep the authored order and rough pacing, one beat apart at least.
+cards.forEach(c => {
+  const els = [...c.el.querySelectorAll('[data-in]')];
+  const times = [...new Set(els.map(e => parseFloat(e.dataset.in)))].sort((a, b) => a - b);
+  const snap = new Map(); let prev = 0;
+  times.forEach(v => { const s = Math.max(prev + BEAT, Math.round(v * REVEAL / BEAT) * BEAT); snap.set(v, s); prev = s; });
+  els.forEach(e => e.at = snap.get(parseFloat(e.dataset.in)));
+  c.el.querySelectorAll('[data-count], [data-roll], [data-fill], [data-bar], [data-cell]').forEach(e => e.at = e.closest('[data-in]').at);
+});
+
+// Numbers roll the way counter libraries build them (odometer.js, rolling-number): every digit
+// column scrolls a short strip of digits up to its final digit. Travel is capped, the columns on the
+// right travel further, and every column shares one critically damped curve, so they start together
+// and lock in together on a strong beat, without overshoot.
+const S16 = BEAT / 4, LAND_GRID = 2 * BEAT, MIN_ROLL = 2.5, READ = 1.5;
+const SPRING = 8;
+const springRaw = s => 1 - (1 + s) * Math.exp(-s);
+const SPRING_END = SPRING * SPRING * Math.exp(-SPRING);
+const rollCurve = x => { x = clamp(x); return Math.max(0, (springRaw(SPRING * x) - SPRING_END * x) / (springRaw(SPRING) - SPRING_END)); };
+const easeInOutSine = x => (1 - Math.cos(Math.PI * clamp(x))) / 2;
+const GRID_SWEEP = 3.5;
+const ROLL_BASE = 20, ROLL_PER_DIGIT = 4;
+function travels(cols) {
+  const n = cols.length, top = ROLL_BASE + ROLL_PER_DIGIT * n;
+  let prev = -1;
+  return cols.map((c, i) => {
+    const goal = top * (i + 1) / n, kTrue = Math.floor(Math.floor(c.V / c.P) / c.R);
+    let k = Math.min(kTrue, Math.max(0, Math.round((goal - c.d) / c.R - 0.01)));
+    while (i && c.d + k * c.R <= prev && k < kTrue) k++;
+    prev = c.d + k * c.R;
+    return prev;
+  });
+}
+const EVENTS = { landings: [], ticks: [], pops: [], grid: [] };
+const TICK_GAP = 0.045;
+let blurId = 0;
+const SHUTTER = 1 / 120, SUBFRAMES = 5;
+const SUB = SHUTTER / (SUBFRAMES - 1);
+const ctx = document.createElement('canvas').getContext('2d');
+function fitWindow(col) {
+  const cs = getComputedStyle(col), fs = parseFloat(cs.fontSize);
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m = ctx.measureText('0123456789');
+  const base = col.querySelector('.probe').offsetTop;
+  const pad = 0.12 * fs;
+  const top = base - m.actualBoundingBoxAscent - pad, bottom = base + m.actualBoundingBoxDescent + pad;
+  col.step = (bottom - top) * 1.08;
+  col.querySelectorAll('.strip div').forEach(d => d.style.height = col.step + 'px');
+  col.style.maskImage = `linear-gradient(to bottom, transparent ${top}px, #000 ${top + pad}px, #000 ${bottom - pad}px, transparent ${bottom}px)`;
+}
+cards.forEach(c => {
+  c.el.querySelectorAll('[data-count], [data-roll]').forEach(e => {
+    const text = e.dataset.roll ?? fmt(parseFloat(e.dataset.count));
+    const clock = /^\d\d:\d\d$/.test(text);
+    e.clock = clock;
+    e.V = clock ? Number(text.slice(0, 2)) * 60 + Number(text.slice(3)) : parseFloat(e.dataset.count);
+    e.land = Math.ceil((e.at + MIN_ROLL) / LAND_GRID - 1e-6) * LAND_GRID;
+    e.from = e.at;
+    if (e.dataset.sync === 'grid') {
+      e.from = e.at + 2 * BEAT;
+      e.land = Math.ceil((e.from + GRID_SWEEP) / LAND_GRID - 1e-6) * LAND_GRID;
+    }
+    const places = clock ? [[600, 10], [60, 10], [10, 6], [1, 10]] : null;
+    const digits = [...text].filter(ch => /\d/.test(ch)).length;
+    let j = 0; e.cols = []; e.innerHTML = ''; e.seps = [];
+    for (const ch of text) {
+      if (!/\d/.test(ch)) {
+        const sp = document.createElement('span'); sp.textContent = ch; e.append(sp);
+        if (!clock && j) e.seps.push({ el: sp, col: j - 1 });
+        continue;
+      }
+      const [P, Rr] = places ? places[j] : [10 ** (digits - 1 - j), 10];
+      const col = document.createElement('span'); col.className = 'col';
+      const wheel = [...Array(Rr).keys()].join('').repeat(2).split('');
+      col.innerHTML = `<span class="ph">0</span><span class="probe"></span><span class="strip">${wheel.map(d => `<div>${d}</div>`).join('')}</span>`;
+      e.append(col);
+      fitWindow(col);
+      const blur = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+      blur.id = `mb${blurId++}`;
+      ['x', 'y', 'width', 'height'].forEach((k, n) => blur.setAttribute(k, ['-5%', '-5%', '110%', '110%'][n]));
+      blur.innerHTML = '<feGaussianBlur stdDeviation="0 0"/>';
+      document.getElementById('blurs').appendChild(blur);
+      e.cols.push({ el: col, strip: col.querySelector('.strip'), step: col.step, P, R: Rr, d: Number(ch), V: e.V,
+        blur: blur.firstChild, url: `url(#${blur.id})` });
+      j++;
+    }
+    travels(e.cols).forEach((T, i) => e.cols[i].T = T);
+    e.prog = e.dataset.sync ? u => easeInOutSine((u - e.from) / (e.land - e.from))
+                            : u => rollCurve((u - e.at) / (e.land - e.at));
+    e.value = u => e.V * e.prog(u);
+    // One tick each time the right-hand digit passes the middle of its window, from the first move to
+    // the lock-in, so the sound follows the picture the whole way. When the digits spin faster than
+    // the ear can follow, ticks keep a TICK_GAP apart and each one still falls on a real digit change.
+    // The second value is the speed in digits a second, which the soundtrack uses to soften fast runs.
+    const lastCol = e.cols[e.cols.length - 1];
+    let last = 0, lastTick = -1;
+    for (let i = 0; ; i++) {
+      const k = Math.min(e.at + i / 480, e.land);
+      const step = Math.floor(lastCol.T * e.prog(k) + 1e-6);
+      if (step > last) {
+        if (k - lastTick >= TICK_GAP || k === e.land) {
+          const rate = lastCol.T * (e.prog(k + 0.005) - e.prog(k - 0.005)) / 0.01;
+          EVENTS.ticks.push([c, k, Math.max(0, rate)]);
+          lastTick = k;
+        }
+        last = step;
+      }
+      if (k === e.land) break;
+    }
+    EVENTS.landings.push([c, e.land]);
+  });
+  c.el.querySelectorAll('[data-fill]').forEach(e => e.num = e.closest('.row').querySelector('[data-count]'));
+  c.el.querySelectorAll('[data-bar]').forEach(e => {
+    e.start = e.at + parseInt(e.dataset.bi) * S16;
+    EVENTS.pops.push([c, e.start, parseFloat(e.dataset.bar)]);
+  });
+});
+// The year grid lights up week by week while the day count rolls; each sixteenth note plays one soft
+// note for the weeks it covers, higher when they were busier.
+cards.forEach(c => {
+  const cells = [...c.el.querySelectorAll('[data-cell]')];
+  if (!cells.length) return;
+  const num = c.el.querySelector('[data-sync="grid"]');
+  const lastW = Math.max(1, ...cells.map(e => +e.dataset.w));
+  const from = num ? num.from : cells[0].at + BEAT, to = num ? num.land : from + GRID_SWEEP;
+  const step = (to - from) / lastW;
+  const weeks = [];
+  cells.forEach(e => { const w = +e.dataset.w; e.start = from + w * step; weeks[w] = (weeks[w] || 0) + +e.dataset.n; });
+  const notes = [];
+  for (let t = from; t < to - 1e-6; t += S16) {
+    let v = 0;
+    weeks.forEach((n, w) => { const tw = from + w * step; if (tw >= t - 1e-6 && tw < t + S16 - 1e-6) v += n; });
+    notes.push([t, v]);
+  }
+  const top = Math.max(1, ...notes.map(n => n[1]));
+  notes.forEach(([t, v]) => { if (v) EVENTS.grid.push([c, t, Math.sqrt(v / top)]); });
+  const hl = c.el.querySelector('[data-hl]');
+  c.hl = hl ? hl.at : null;
+});
+// A card stays until its last number has landed and been on screen for READ seconds before the next
+// card starts to slide in; it grows by whole bars when it needs to.
+cards.forEach(c => {
+  const lands = EVENTS.landings.filter(([k]) => k === c).map(([, t]) => t);
+  if (lands.length) c.bars = Math.max(c.bars, Math.ceil((Math.max(...lands) + READ + TRANS) / BAR - 1e-6));
+  c.d = c.bars * BAR;
+});
+let t0 = 0;
+cards.forEach(c => { c.start = t0; t0 += c.d; });
+const TOTAL = t0;
+const BARS = Math.round(TOTAL / BAR), OUTRO_BARS = cards[cards.length - 1].bars;
+window.TOTAL = TOTAL; window.BAR = BAR; window.BPM = BPM;
+window.CARDS = cards.map(c => ({ role: c.role, start: c.start, d: c.d, kicker: (c.el.querySelector('.kicker') || c.el).textContent.trim() }));
+window.TIMELINE = { bpm: BPM, bars: BARS, outro_bars: OUTRO_BARS, intro_bars: INTRO_BARS,
+  cut_bars: cards.slice(1).map(c => Math.round(c.start / BAR)) };
+const abs = ([c, t, ...rest]) => [Math.round((c.start + t) * 1000) / 1000, ...rest.map(h => Math.round(h * 1000) / 1000)];
+const uniq = a => [...new Set(a)].sort((x, y) => x - y);
+window.TIMELINE.landings = uniq(EVENTS.landings.map(ev => abs(ev)[0]));
+// Numbers that roll at the same time share one tick stream: a tick too close to the one before it
+// is dropped, so two counters never rattle against each other.
+window.TIMELINE.ticks = EVENTS.ticks.map(abs).sort((x, y) => x[0] - y[0])
+  .reduce((out, tk) => (out.length && tk[0] - out[out.length - 1][0] < TICK_GAP - 1e-6 ? out : [...out, tk]), []);
+window.TIMELINE.pops = EVENTS.pops.map(abs);
+window.TIMELINE.trans_beats = TRANS / BEAT;
+window.TIMELINE.fade = FADE;                       // the picture and the sound fade out together
+window.TIMELINE.grid = EVENTS.grid.map(abs);
+window.MOTION = { shutter: SHUTTER, subframes: SUBFRAMES, windows: [
+  ...cards.flatMap(c => [...c.el.querySelectorAll('[data-count], [data-roll]')].map(e => [c.start + e.at, c.start + e.land + 0.05])),
+  ...cards.slice(1).map(c => [c.start - TRANS, c.start + 0.05]),
+  // chart bars shoot up fastest in the first half of their rise
+  ...cards.flatMap(c => [...c.el.querySelectorAll('[data-bar]')].map(e => [c.start + e.start, c.start + e.start + 0.4])),
+] };
+
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const easeOutQuint = x => 1 - Math.pow(1 - clamp(x), 5);
+const easeOutQuart = x => 1 - Math.pow(1 - clamp(x), 4);
+const easeInOut = x => { x = clamp(x); return x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3) / 2; };
+
+function render(t) {
+  const progress = cards.map(c => (clamp((t - c.start) / c.d) * 100).toFixed(3) + '%');
+  cards.forEach((c, i) => {
+    const u = t - c.start;
+    const next = cards[i + 1];
+    const enter = i === 0 ? 0 : TRANS;
+    const visible = u >= -enter && (!next || t < next.start);
+    c.el.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) return;
+    const inY = i > 0 ? (1 - easeInOut((u + TRANS) / TRANS)) * H : 0;
+    const outY = next ? -0.3 * H * easeInOut((t - (next.start - TRANS)) / TRANS) : 0;
+    const zoom = 1 + 0.02 * clamp((u + enter) / (c.d + enter));
+    c.el.style.transform = `translate3d(0, ${(inY + outY).toFixed(2)}px, 0) scale(${zoom.toFixed(5)})`;
+    c.hud.style.transform = `scale(${(1 / zoom).toFixed(6)}) translate3d(0, ${(-(inY + outY)).toFixed(2)}px, 0)`;
+    c.fills.forEach((f, k) => { f.style.width = progress[k]; });
+    c.el.querySelectorAll('[data-in]').forEach(e => {
+      const k = u - e.at;
+      e.style.opacity = easeOut(k / 0.6).toFixed(4);
+      e.style.transform = `translate3d(0, ${((1 - easeOutQuint(k / 1.0)) * 40).toFixed(3)}px, 0)`;
+    });
+    c.el.querySelectorAll('[data-count], [data-roll]').forEach(e => {
+      const pr = e.prog(u), pPrev = e.prog(u - SUB);
+      let lit = 0;
+      e.cols.forEach((col, i) => {
+        const p = col.T * pr;
+        col.strip.style.transform = `translate3d(0, ${(-(p % col.R) * col.step).toFixed(3)}px, 0)`;
+        const gap = Math.abs(p - col.T * pPrev) * col.step;
+        const sigma = Math.min(0.6 * col.step, 0.35 * gap);
+        col.blur.setAttribute('stdDeviation', `0 ${sigma.toFixed(2)}`);
+        col.strip.style.filter = sigma > 0.25 ? col.url : 'none';
+        lit = Math.max(lit, clamp(p));
+        col.alpha = e.clock || i === e.cols.length - 1 ? 1 : 0.22 + 0.78 * lit;
+        col.el.style.opacity = col.alpha.toFixed(3);
+      });
+      e.seps.forEach(sp => { sp.el.style.opacity = e.cols[sp.col].alpha.toFixed(3); });
+    });
+    c.el.querySelectorAll('[data-bar]').forEach(e => {
+      e.style.height = (parseFloat(e.dataset.bar) * 100 * easeOutQuart((u - e.start) / 0.7)).toFixed(3) + '%';
+    });
+    c.el.querySelectorAll('[data-fill]').forEach(e => {
+      e.style.width = (parseFloat(e.dataset.fill) * 100) + '%';
+      e.style.transform = `scaleX(${(e.num.value(u) / e.num.V).toFixed(5)})`;
+    });
+    const dimOthers = c.hl == null ? 0 : easeInOut((u - c.hl) / 0.6);
+    c.el.querySelectorAll('[data-cell]').forEach(e => {
+      const lvl = e.dataset.l;
+      let op = 1, sc = 1, flash = 0, grow = 0;
+      if (lvl !== '0') {
+        const k = u - e.start; grow = easeOut(k / 0.4);
+        op = 0.1 + 0.9 * grow; sc = 0.6 + 0.4 * grow;
+        flash = k > 0 ? Math.exp(-k / 0.18) : 0;
+      }
+      if (!('s' in e.dataset)) op *= 1 - 0.72 * dimOthers;
+      e.style.opacity = op.toFixed(3);
+      e.style.transform = `scale(${sc.toFixed(4)})`;
+      e.style.filter = flash > 0.01 ? `brightness(${(1 + 1.3 * flash).toFixed(3)})` : 'none';
+      if (lvl === '4') e.style.boxShadow = `0 0 ${(18 * grow).toFixed(1)}px ${(2 * grow).toFixed(1)}px rgba(${THEME.glow},${(0.4 * grow * (1 - 0.8 * dimOthers)).toFixed(3)})`;
+    });
+    c.el.querySelectorAll('[data-blink]').forEach(e => { e.style.opacity = Math.floor(Math.max(u, 0) / BEAT) % 2 ? 0 : 1; });
+    c.el.querySelectorAll('[data-deco]').forEach(e => {
+      e.style.transform = `rotate(${(u * 5).toFixed(3)}deg) scale(${(0.92 + 0.08 * easeOut((u + enter) / 2)).toFixed(4)})`;
+    });
+  });
+  stage.style.opacity = 1 - clamp((t - (TOTAL - FADE)) / FADE);
+}
+window.render = render;
+
+if (!location.search.includes('record')) {          // opened by hand: plays silently in a loop
+  const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H);
+    stage.style.transform = `scale(${s})`; document.body.style.width = W * s + 'px'; document.body.style.height = H * s + 'px'; };
+  addEventListener('resize', fit); fit();
+  const loop = () => { render((performance.now() / 1000) % TOTAL); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else {
+  document.body.style.display = 'block'; render(0);
+}
+</script>
+</body>
+</html>
