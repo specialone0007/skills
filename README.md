@@ -77,7 +77,7 @@ claude plugin uninstall specialone0007-skills@specialone0007
 | Skill | What It Does | Since |
 | --- | --- | --- |
 | [`tidy-commits`](#tidy-commits) | Regroups a pile of small commits into a few logical ones before a push | [0.1.0](https://github.com/specialone0007/skills/releases/tag/v0.1.0) |
-| [`github-recap`](#github-recap) | Makes a short video of your year on GitHub, every number from GitHub itself | Next release |
+| [`github-recap`](#github-recap) | Makes a short video of your year on GitHub, every number from GitHub itself | [0.2.0](https://github.com/specialone0007/skills/releases/tag/v0.2.0) |
 
 More skills follow, one at a time. None assumes a framework, a language or a folder layout: each reads the conventions from the repository it runs in.
 
