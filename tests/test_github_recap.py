@@ -1,9 +1,9 @@
-"""Tests for skills/github-recap/scripts/gather.py, the repo-name rule in page.html and the time zone check in check.py.
+"""Tests for skills/github-recap/scripts/gather.py, the repo-name and tempo rules in page.html and the time zone check in check.py.
 
-Only the parts that turn GitHub's answers into stats, and decide which repo names the video shows,
-are tested here: they are pure, so the tests feed them made-up answers and need no network, no gh
-and no sign-in. Standard library only; the repo-name tests run page.html's rule with node and are
-skipped where node is not installed:
+Only the parts that turn GitHub's answers into stats, decide which repo names the video shows and
+set how long each card lasts are tested here: they are pure, so the tests feed them made-up answers
+and need no network, no gh and no sign-in. Standard library only; the page.html tests run its rules
+with node and are skipped where node is not installed:
 
     python -m unittest discover -s tests -v
 """
@@ -196,6 +196,40 @@ class RepoNameTests(unittest.TestCase):
 
     def test_no_repos_has_no_top_line(self):
         self.assertEqual(self.names([], 'hide'), ([], 0, ''))
+
+
+@unittest.skipUnless(shutil.which('node'), 'node is not installed')
+class PaceTests(unittest.TestCase):
+    """Runs page.html's timing and cardBars: a faster tempo shortens every card by the same share,
+    and no card gains a bar because a time was left in plain seconds."""
+    TEMPOS = (100, 120, 128, 140)
+
+    def run_page(self, expr):
+        page = PAGE.read_text(encoding='utf-8')
+        fn = page[page.index('// pace:start'):page.index('// pace:end')]
+        out = subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({expr}))'],
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def test_every_time_spans_the_same_beats_at_any_tempo(self):
+        got = self.run_page(f'{list(self.TEMPOS)}.map(timing)')
+        in_beats = [{k: round(v / t['BEAT'], 9) for k, v in t.items() if k not in ('BEAT', 'PACE')}
+                    for t in got]
+        for tempo, beats in zip(self.TEMPOS[1:], in_beats[1:]):
+            self.assertEqual(beats, in_beats[0], f'{tempo} BPM')
+
+    def test_cards_keep_their_bars_at_any_tempo(self):
+        # a card of 2 to 5 bars whose last number lands on any of its first 24 beats, or has none
+        cases = [[bars, beat] for bars in range(2, 6) for beat in [None, *range(25)]]
+        expr = (f'{list(self.TEMPOS)}.map(bpm => {{ const T = timing(bpm); return {json.dumps(cases)}'
+                '.map(([b, k]) => cardBars(b, k === null ? null : k * T.BEAT, T)); })')
+        got = self.run_page(expr)
+        for tempo, bars in zip(self.TEMPOS[1:], got[1:]):
+            self.assertEqual(bars, got[0], f'{tempo} BPM')
+
+    def test_a_late_number_grows_the_card_by_whole_bars(self):
+        # at 120 BPM a bar is 2 s: a number landing at 5 s needs 5 + 1.5 to read + 1 to slide = 7.5 s
+        self.assertEqual(self.run_page('[cardBars(3, null, timing(120)), cardBars(3, 5, timing(120))]'), [3, 4])
 
 
 class LanguageTests(unittest.TestCase):

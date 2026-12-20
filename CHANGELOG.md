@@ -58,6 +58,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.2.1]: https://github.com/specialone0007/skills/releases/tag/v0.2.1
 [0.2.0]: https://github.com/specialone0007/skills/releases/tag/v0.2.0
 [0.1.3]: https://github.com/specialone0007/skills/releases/tag/v0.1.3
 [0.1.2]: https://github.com/specialone0007/skills/releases/tag/v0.1.2

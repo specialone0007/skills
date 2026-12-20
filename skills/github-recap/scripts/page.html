@@ -125,11 +125,27 @@ const THEMES = {
 const THEME = THEMES[R.theme] || THEMES.classic;
 
 const W = 1080, H = 1350;
-const BPM = 128, BEAT = 60 / BPM, BAR = 4 * BEAT; // 1.875 s a bar; every card lasts whole bars so cuts land on the beat
-// the times below in seconds were set at 120 BPM; PACE keeps them in step with the tempo, so every
-// card is shorter by the same share and none tips over into an extra bar
-const PACE = 120 / BPM, REVEAL = 1.3 * PACE;
-const TRANS = 2 * BEAT;                            // the slide runs over the two beats before the cut and lands on the downbeat
+// ---------- the tempo. Every card lasts whole bars, so cuts land on the beat. timing and cardBars are
+// pure and tested in tests/test_github_recap.py, which runs the text between the markers.
+// pace:start
+// Every time a card's length depends on, from the tempo. The seconds were set at 120 BPM; PACE keeps
+// them in step with it, so at any tempo each one spans the same beats and every card keeps its bars.
+// TRANS: the slide runs over the two beats before the cut and lands on the downbeat.
+// MIN_ROLL: the shortest number roll; READ: how long a landed number stays before the next slide;
+// GRID_SWEEP: how long the day grid takes to fill.
+function timing(bpm) {
+  const BEAT = 60 / bpm, BAR = 4 * BEAT, PACE = 120 / bpm;
+  return { BEAT, BAR, PACE, TRANS: 2 * BEAT, S16: BEAT / 4, LAND_GRID: 2 * BEAT,
+    REVEAL: 1.3 * PACE, MIN_ROLL: 2.5 * PACE, READ: 1.5 * PACE, GRID_SWEEP: 3.5 * PACE };
+}
+// A card stays until its last number has landed and been on screen for READ seconds before the next
+// card starts to slide in; it grows by whole bars when it needs to. lastLand is null with no number.
+function cardBars(bars, lastLand, T) {
+  return lastLand == null ? bars : Math.max(bars, Math.ceil((lastLand + T.READ + T.TRANS) / T.BAR - 1e-6));
+}
+// pace:end
+const BPM = 128, T = timing(BPM);                  // 1.875 s a bar
+const { BEAT, BAR, REVEAL, TRANS, S16, LAND_GRID, MIN_ROLL, READ, GRID_SWEEP } = T;
 const INTRO_BARS = 2;
 const FADE = 1.2;                                  // the last seconds fade to black, sound with them
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
@@ -336,13 +352,11 @@ cards.forEach(c => {
 // column scrolls a short strip of digits up to its final digit. Travel is capped, the columns on the
 // right travel further, and every column shares one critically damped curve, so they start together
 // and lock in together on a strong beat, without overshoot.
-const S16 = BEAT / 4, LAND_GRID = 2 * BEAT, MIN_ROLL = 2.5 * PACE, READ = 1.5 * PACE;
 const SPRING = 8;
 const springRaw = s => 1 - (1 + s) * Math.exp(-s);
 const SPRING_END = SPRING * SPRING * Math.exp(-SPRING);
 const rollCurve = x => { x = clamp(x); return Math.max(0, (springRaw(SPRING * x) - SPRING_END * x) / (springRaw(SPRING) - SPRING_END)); };
 const easeInOutSine = x => (1 - Math.cos(Math.PI * clamp(x))) / 2;
-const GRID_SWEEP = 3.5 * PACE;
 const ROLL_BASE = 20, ROLL_PER_DIGIT = 4;
 function travels(cols) {
   const n = cols.length, top = ROLL_BASE + ROLL_PER_DIGIT * n;
@@ -461,11 +475,9 @@ cards.forEach(c => {
   const hl = c.el.querySelector('[data-hl]');
   c.hl = hl ? hl.at : null;
 });
-// A card stays until its last number has landed and been on screen for READ seconds before the next
-// card starts to slide in; it grows by whole bars when it needs to.
 cards.forEach(c => {
   const lands = EVENTS.landings.filter(([k]) => k === c).map(([, t]) => t);
-  if (lands.length) c.bars = Math.max(c.bars, Math.ceil((Math.max(...lands) + READ + TRANS) / BAR - 1e-6));
+  c.bars = cardBars(c.bars, lands.length ? Math.max(...lands) : null, T);
   c.d = c.bars * BAR;
 });
 let t0 = 0;
