@@ -124,8 +124,11 @@ const THEMES = {
 };
 const THEME = THEMES[R.theme] || THEMES.classic;
 
-const W = 1080, H = 1350, REVEAL = 1.3;
-const BPM = 120, BEAT = 60 / BPM, BAR = 4 * BEAT; // 2 s a bar; every card lasts whole bars so cuts land on the beat
+const W = 1080, H = 1350;
+const BPM = 128, BEAT = 60 / BPM, BAR = 4 * BEAT; // 1.875 s a bar; every card lasts whole bars so cuts land on the beat
+// the times below in seconds were set at 120 BPM; PACE keeps them in step with the tempo, so every
+// card is shorter by the same share and none tips over into an extra bar
+const PACE = 120 / BPM, REVEAL = 1.3 * PACE;
 const TRANS = 2 * BEAT;                            // the slide runs over the two beats before the cut and lands on the downbeat
 const INTRO_BARS = 2;
 const FADE = 1.2;                                  // the last seconds fade to black, sound with them
@@ -333,13 +336,13 @@ cards.forEach(c => {
 // column scrolls a short strip of digits up to its final digit. Travel is capped, the columns on the
 // right travel further, and every column shares one critically damped curve, so they start together
 // and lock in together on a strong beat, without overshoot.
-const S16 = BEAT / 4, LAND_GRID = 2 * BEAT, MIN_ROLL = 2.5, READ = 1.5;
+const S16 = BEAT / 4, LAND_GRID = 2 * BEAT, MIN_ROLL = 2.5 * PACE, READ = 1.5 * PACE;
 const SPRING = 8;
 const springRaw = s => 1 - (1 + s) * Math.exp(-s);
 const SPRING_END = SPRING * SPRING * Math.exp(-SPRING);
 const rollCurve = x => { x = clamp(x); return Math.max(0, (springRaw(SPRING * x) - SPRING_END * x) / (springRaw(SPRING) - SPRING_END)); };
 const easeInOutSine = x => (1 - Math.cos(Math.PI * clamp(x))) / 2;
-const GRID_SWEEP = 3.5;
+const GRID_SWEEP = 3.5 * PACE;
 const ROLL_BASE = 20, ROLL_PER_DIGIT = 4;
 function travels(cols) {
   const n = cols.length, top = ROLL_BASE + ROLL_PER_DIGIT * n;

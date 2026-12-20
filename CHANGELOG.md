@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- `github-recap`: the video runs a little quicker, at 128 beats a minute instead of 120. Every card is about 6% shorter, with its number rolls and reading time sped up to match, and the soundtrack keeps to the same beat, so a full year comes to about 1 minute 50 seconds.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

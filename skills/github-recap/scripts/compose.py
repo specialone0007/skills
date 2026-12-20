@@ -4,7 +4,7 @@ Usage: python compose.py <timeline.json> <out.wav> [calm|bright|none]
   timeline.json is written by record.mjs from the page.
 
 calm (the default): calm and warm. A deep held bass, a soft eighth-note pulse and a slow pad in
-G minor at 120 BPM, no pounding kick.
+G minor at 128 BPM, no pounding kick.
 bright: the same pulse and sound effects in G major, with a lighter pad.
 none: no music, only what the picture plays.
 

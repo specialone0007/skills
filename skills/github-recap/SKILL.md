@@ -64,7 +64,7 @@ Dialog 1
 Dialog 2
 
 4. **Soundtrack** - Options: Calm and warm (Recommended); Bright - same beat and effects in a major
-   key; No music - only the chimes and number sounds. All are 120 BPM and made on the computer.
+   key; No music - only the chimes and number sounds. All are 128 BPM and made on the computer.
 5. **Colour theme** - Options: Classic (Recommended) - a different colour per card; Light; GitHub
    green. Only colours change; layout and motion stay the same.
 
