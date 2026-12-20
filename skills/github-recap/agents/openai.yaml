@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub Recap"
+  short_description: "A short video of your year on GitHub, every number from GitHub itself"
+  default_prompt: "Use $github-recap to make a recap video of my year on GitHub: check the tools, ask the five questions, show me the preview sheet, and render the video once I approve it."

@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `github-recap`: a new skill that makes a short video of the signed-in account's year on GitHub, with every number read from GitHub. It asks five questions, shows the cards as stills to approve, then renders a 1080x1350 MP4 with a generated soundtrack.
+
 ## [0.1.3] - 2026-12-15
 
 ### Fixed
