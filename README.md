@@ -163,7 +163,7 @@ A few optional git settings adapt it to your habits, such as which repositories 
 
 ## GitHub Recap
 
-A video of about a minute and a half on your year on GitHub: contributions, your longest streak, the hours you code, your top repos and languages, pull requests and code review, in 1080x1350 for a LinkedIn or X post, with a soundtrack made on your computer.
+A video of about two minutes on your year on GitHub: contributions, your longest streak, the hours you code, your top repos and languages, pull requests and code review, in 1080x1350 for a LinkedIn or X post, with a soundtrack made on your computer.
 
 Every number on screen comes from GitHub, read through the `gh` CLI for the account it is signed in to. Nothing is typed in by hand.
 

@@ -2,7 +2,7 @@
 //
 //   node record.mjs find-chrome            prints the browser it will use (exit 1 when there is none)
 //   node record.mjs preview <folder>       one still per card, put together in <folder>/preview.png
-//   node record.mjs render <folder> [fps]  the whole video, 60 fps by default (about 15 minutes):
+//   node record.mjs render <folder> [fps]  the whole video, 60 fps by default (15 to 40 minutes):
 //                                          <folder>/github-recap-<year>.mp4 and a silent copy next to it
 //   node record.mjs music <folder>         a new soundtrack on the silent copy, in under a minute
 //   node record.mjs stills <folder> 6 14   stills at those seconds, in <folder>/work/stills, for checking

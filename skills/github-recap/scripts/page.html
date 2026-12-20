@@ -149,10 +149,17 @@ const yearDone = S.as_of >= `${S.year}-12-31`;
 
 // ---------- repo names. Private names are hidden unless the user chose to show them; a hidden repo
 // is never named, it only counts in the "and N private repos" line.
+// repoNames is pure and tested in tests/test_github_recap.py, which runs the text between the markers.
+// names:start
+function repoNames(top, names, esc) {
+  const shown = r => !r.private || names === 'show' || (Array.isArray(names) && names.includes(r.name));
+  const named = top.filter(shown);
+  const topName = !top.length ? '' : shown(top[0]) ? `${esc(top[0].name)}.` : named.length ? 'a private repo.' : 'private repos.';
+  return { named, hiddenCount: top.length - named.length, topName };
+}
+// names:end
 const allRepos = S.top_repos.slice(0, 5), maxRepo = allRepos.length ? allRepos[0].commits : 1;
-const shown = r => !r.private || R.names === 'show' || (Array.isArray(R.names) && R.names.includes(r.name));
-const named = allRepos.filter(shown), hiddenCount = allRepos.length - named.length;
-const topName = !allRepos.length ? '' : shown(allRepos[0]) ? `${esc(allRepos[0].name)}.` : named.length ? 'a private repo.' : 'private repos.';
+const { named, hiddenCount, topName } = repoNames(allRepos, R.names, esc);
 
 // ---------- the year as a grid of days. Colours are quartiles of the user's own active days, so each
 // colour holds about a quarter of them (GitHub's levels put most of a heavy year in the dimmest one).
@@ -162,12 +169,9 @@ const activeSorted = dayCounts.filter(n => n > 0).sort((a, b) => a - b);
 const quart = [.25, .5, .75].map(q => activeSorted[Math.floor(q * activeSorted.length)] || 1);
 const heat = n => n <= 0 ? 0 : n < quart[0] ? 1 : n < quart[1] ? 2 : n < quart[2] ? 3 : 4;
 const fw = S.calendar.first_weekday;
-const GRID_FIRST = (() => {
-  let first = fw ? 7 - fw : 0;                           // index of the first Sunday
-  if (Math.ceil((dayCounts.length - first) / 7) % 2) first += 7;
-  return first;
-})();
-const GRID_COLS = Math.max(1, Math.ceil((dayCounts.length - GRID_FIRST) / 14));
+// the grid starts on the Sunday on or before 1 January, so every day has its square; slots before
+// 1 January and after the last day stay empty
+const GRID_COLS = Math.max(1, Math.ceil((dayCounts.length + fw) / 14));
 const GRID_CELL = Math.min(60, (900 - (GRID_COLS - 1) * 5) / GRID_COLS);
 const streakRun = (() => {
   let best = [0, -1], from = 0;
@@ -179,8 +183,8 @@ const streakRun = (() => {
 })();
 const yearGrid = () => {
   const halves = [[], []];
-  for (let i = GRID_FIRST; i < dayCounts.length; i++) {
-    const slot = i - GRID_FIRST, w = Math.floor(slot / 7), d = slot % 7, h = w < GRID_COLS ? 0 : 1;
+  for (let i = 0; i < dayCounts.length; i++) {
+    const slot = i + fw, w = Math.floor(slot / 7), d = slot % 7, h = w < GRID_COLS ? 0 : 1;
     const n = dayCounts[i], l = heat(n), inRun = i >= streakRun[0] && i <= streakRun[1];
     halves[h].push(`<i data-cell data-w="${w}" data-l="${l}" data-n="${n}"${inRun ? ' data-s' : ''} style="grid-row:${d + 1};grid-column:${w - h * GRID_COLS + 1};background:${HEAT[l]}"></i>`);
   }

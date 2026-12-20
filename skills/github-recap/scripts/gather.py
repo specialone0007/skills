@@ -89,7 +89,13 @@ def fetch(login, year, exclude, log=print):
 
     log('Listing repos')
     skip = {e.lower() for e in exclude}
-    reach = [r for r in reachable_repos(frm) if r['name'].lower() not in skip and r['full'].lower() not in skip]
+    every = reachable_repos(frm)
+    reach = [r for r in every if r['name'].lower() not in skip and r['full'].lower() not in skip]
+    # the searches leave the same repos out, when they fit in one search
+    leave_out = exclude_qualifiers(exclude, every, f'author:{login} is:pr is:merged created:{year}-01-01..{year}-12-31')
+    if exclude and not leave_out:
+        notes.append('Too many repos are left out for GitHub search, so the pull request and code review '
+                     'cards still count them.')
 
     log(f'Reading commits in {len(reach)} repos')
     stop = []
@@ -121,7 +127,7 @@ def fetch(login, year, exclude, log=print):
     while True:
         q = gql('''query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){
           issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number mergedAt title headRefName
-          repository{nameWithOwner name}}}}}''', q=f'author:{login} is:pr created:{year}-01-01..{year}-12-31',
+          repository{nameWithOwner name}}}}}''', q=f'author:{login} is:pr created:{year}-01-01..{year}-12-31 {leave_out}'.strip(),
                 **({'after': cursor} if cursor else {}))['search']
         prs += q['nodes']
         pr_total = q['issueCount']
@@ -131,7 +137,7 @@ def fetch(login, year, exclude, log=print):
     if pr_total > len(prs):
         notes.append(f'GitHub search returns at most 1,000 pull requests, so the language card reads '
                      f'{len(prs):,} of your {pr_total:,}.')
-    merged_total = count(f'author:{login} is:pr is:merged created:{year}-01-01..{year}-12-31')
+    merged_total = count(f'author:{login} is:pr is:merged created:{year}-01-01..{year}-12-31 {leave_out}'.strip())
     prs = [p for p in prs if p and p['repository']['name'].lower() not in skip
            and p['repository']['nameWithOwner'].lower() not in skip]
 
@@ -149,12 +155,14 @@ def fetch(login, year, exclude, log=print):
         files = list(pool.map(pr_files, work))
 
     log('Reading code review')
-    span = f'created:{year}-01-01..{year}-12-31'
-    review = {'commented_prs': count(f'type:pr commenter:{login} {span}'),
+    span = f'created:{year}-01-01..{year}-12-31 {leave_out}'.strip()
+    # both count pull requests by other people only
+    review = {'commented_prs': count(f'type:pr commenter:{login} -author:{login} {span}'),
               'reviewed_others': count(f'type:pr reviewed-by:{login} -author:{login} {span}')}
 
     log('Reading new repos and releases')
     own = json.loads(gh(['repo', 'list', login, '--limit', '1000', '--source', '--json', 'nameWithOwner,createdAt,pushedAt']))
+    own = [r for r in own if r['nameWithOwner'].lower() not in skip and r['nameWithOwner'].split('/')[-1].lower() not in skip]
     new_repos = sum(1 for r in own if r['createdAt'].startswith(str(year)))
     releases = 0
     for r in own:
@@ -172,6 +180,20 @@ def fetch(login, year, exclude, log=print):
             'repos': reach, 'commits': commits, 'pr_total': pr_total, 'merged_total': merged_total,
             'pr_files': files, 'language_prs': len(work), 'review': review,
             'new_repos': new_repos, 'releases': releases, 'notes': notes}
+
+
+def exclude_qualifiers(exclude, repos, longest=''):
+    """GitHub search qualifiers that leave the user's excluded repos out. A bare name stands for every
+    reachable repo with that name; an owner/name is used as given. GitHub refuses a search over 256
+    characters, so when the longest search plus the qualifiers would pass that, there are none."""
+    full = []
+    for e in exclude:
+        if '/' in e:
+            full.append(e)
+        else:
+            full += [r['full'] for r in repos if r['name'].lower() == e.lower()]
+    q = ' '.join(f'-repo:{f}' for f in dict.fromkeys(full))
+    return '' if len(f'{longest} {q}') > 256 else q
 
 
 def count(q):
@@ -330,7 +352,8 @@ def compute(raw, to_local, today):
         'calendar': {'first_weekday': days[0]['weekday'] if days else 0, 'counts': counts},
         'hours': [hours[h] for h in range(24)], 'commits_read': seen,
         'peak_hour': peak, 'second_peak': second,
-        'types': dict(types.most_common(6)),
+        # the six most common, and fix and feat always, since the fix-or-build card reads them
+        'types': {**dict(types.most_common(6)), **{k: types[k] for k in ('fix', 'feat') if types[k]}},
         'prs': raw['pr_total'], 'merged': raw['merged_total'],
         'top_repos': top, 'repos_with_commits': len(per_repo),
         'new_repos': raw['new_repos'], 'releases': raw['releases'],

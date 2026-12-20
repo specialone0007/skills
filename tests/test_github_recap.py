@@ -1,7 +1,9 @@
-"""Tests for skills/github-recap/scripts/gather.py.
+"""Tests for skills/github-recap/scripts/gather.py, the repo-name rule in page.html and the time zone check in check.py.
 
-Only the part that turns GitHub's answers into stats is tested here: it is pure, so the tests
-feed it made-up answers and need no network, no gh and no sign-in. Standard library only:
+Only the parts that turn GitHub's answers into stats, and decide which repo names the video shows,
+are tested here: they are pure, so the tests feed them made-up answers and need no network, no gh
+and no sign-in. Standard library only; the repo-name tests run page.html's rule with node and are
+skipped where node is not installed:
 
     python -m unittest discover -s tests -v
 """
@@ -10,6 +12,9 @@ from __future__ import annotations
 
 import datetime
 import importlib.util
+import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -17,6 +22,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location('gather', ROOT / 'skills' / 'github-recap' / 'scripts' / 'gather.py')
 gather = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gather)
+
+SPEC = importlib.util.spec_from_file_location('check', ROOT / 'skills' / 'github-recap' / 'scripts' / 'check.py')
+check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check)
 
 PLUS3 = datetime.timezone(datetime.timedelta(hours=3))
 
@@ -103,6 +112,78 @@ class CommitTests(unittest.TestCase):
         self.assertEqual(s['top_repos'], [{'name': 'app', 'private': True, 'commits': 3},
                                           {'name': 'site', 'private': False, 'commits': 1}])
         self.assertEqual(s['repos_with_commits'], 2)
+
+    def test_fix_and_feat_are_kept_when_six_types_outrank_them(self):
+        commits = [['2026-03-01T13:00:00Z', f'{t}: x', 'octocat/app']
+                   for t, n in [('chore', 9), ('docs', 8), ('test', 7), ('ci', 6), ('refactor', 5), ('perf', 4),
+                                ('fix', 2), ('feat', 1)] for _ in range(n)]
+        s = gather.compute(raw(repos=self.REPOS, commits=commits), to_plus3, '2026-12-31')
+        self.assertEqual(s['types']['fix'], 2)
+        self.assertEqual(s['types']['feat'], 1)
+        self.assertEqual(len(s['types']), 8)
+
+
+class ExcludeTests(unittest.TestCase):
+    REPOS = [{'full': 'octocat/app', 'name': 'app'}, {'full': 'acme/app', 'name': 'app'},
+             {'full': 'octocat/site', 'name': 'site'}]
+
+    def test_a_bare_name_leaves_out_every_repo_with_that_name(self):
+        self.assertEqual(gather.exclude_qualifiers(['App'], self.REPOS), '-repo:octocat/app -repo:acme/app')
+
+    def test_an_owner_and_name_is_used_as_given_once(self):
+        self.assertEqual(gather.exclude_qualifiers(['acme/app', 'acme/app'], self.REPOS), '-repo:acme/app')
+
+    def test_qualifiers_that_would_pass_the_search_limit_are_dropped(self):
+        many = [{'full': f'octocat/repo-{i}', 'name': f'repo-{i}'} for i in range(20)]
+        query = 'author:octocat is:pr is:merged created:2026-01-01..2026-12-31'
+        self.assertEqual(gather.exclude_qualifiers([r['name'] for r in many], many, query), '')
+        self.assertEqual(gather.exclude_qualifiers(['repo-1'], many, query), '-repo:octocat/repo-1')
+
+    def test_nothing_left_out_adds_nothing(self):
+        self.assertEqual(gather.exclude_qualifiers([], self.REPOS), '')
+
+
+class CheckTests(unittest.TestCase):
+    def test_a_python_without_time_zones_is_told_to_install_tzdata(self):
+        def no_zones(name):
+            raise LookupError(name)
+        self.assertTrue(check.tzdata_missing(no_zones))
+        self.assertFalse(check.tzdata_missing(lambda name: name))
+
+
+PAGE = ROOT / 'skills' / 'github-recap' / 'scripts' / 'page.html'
+
+
+@unittest.skipUnless(shutil.which('node'), 'node is not installed')
+class RepoNameTests(unittest.TestCase):
+    """Runs page.html's repoNames, the rule that keeps private repo names out of the video."""
+    TOP = [{'name': 'secret-app', 'private': True}, {'name': 'site', 'private': False},
+           {'name': 'tools', 'private': True}]
+
+    def names(self, top, choice):
+        page = PAGE.read_text(encoding='utf-8')
+        fn = page[page.index('// names:start'):page.index('// names:end')]
+        code = fn + f'console.log(JSON.stringify(repoNames({json.dumps(top)}, {json.dumps(choice)}, s => s)))'
+        out = subprocess.run(['node', '-e', code], capture_output=True, text=True, check=True).stdout
+        got = json.loads(out)
+        return [r['name'] for r in got['named']], got['hiddenCount'], got['topName']
+
+    def test_hidden_names_never_show_and_are_counted(self):
+        self.assertEqual(self.names(self.TOP, 'hide'), (['site'], 2, 'a private repo.'))
+
+    def test_show_names_every_repo(self):
+        self.assertEqual(self.names(self.TOP, 'show'), (['secret-app', 'site', 'tools'], 0, 'secret-app.'))
+
+    def test_a_list_shows_only_the_private_repos_it_names(self):
+        self.assertEqual(self.names(self.TOP, ['tools']), (['site', 'tools'], 1, 'a private repo.'))
+        self.assertEqual(self.names(self.TOP, ['secret-app']), (['secret-app', 'site'], 1, 'secret-app.'))
+
+    def test_all_private_and_hidden_names_nothing(self):
+        top = [r for r in self.TOP if r['private']]
+        self.assertEqual(self.names(top, 'hide'), ([], 2, 'private repos.'))
+
+    def test_no_repos_has_no_top_line(self):
+        self.assertEqual(self.names([], 'hide'), ([], 0, ''))
 
 
 class LanguageTests(unittest.TestCase):

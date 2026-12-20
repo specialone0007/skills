@@ -1,6 +1,6 @@
 ---
 name: github-recap
-description: Makes a "my year on GitHub" recap video for the signed-in GitHub account - a 1080x1350 MP4 of about a minute and a half, with animated cards for contributions, streaks, busiest hours, top repos, languages, pull requests and code review, set to a generated soundtrack. Every number comes from GitHub only, through the gh CLI. Asks five short questions (year, private repo names, repos to leave out, soundtrack, colour theme), shows a sheet of still cards to approve, then renders. Use when the user asks for a GitHub recap, a year-in-review or "wrapped" video of their GitHub activity, or says github-recap. Not for another person's account, for a single repository's stats, or for editing an existing video.
+description: Makes a "my year on GitHub" recap video for the signed-in GitHub account - a 1080x1350 MP4 of about two minutes, with animated cards for contributions, streaks, busiest hours, top repos, languages, pull requests and code review, set to a generated soundtrack. Every number comes from GitHub only, through the gh CLI. Asks five short questions (year, private repo names, repos to leave out, soundtrack, colour theme), shows a sheet of still cards to approve, then renders. Use when the user asks for a GitHub recap, a year-in-review or "wrapped" video of their GitHub activity, or says github-recap. Not for another person's account, for a single repository's stats, or for editing an existing video.
 license: MIT
 ---
 
@@ -57,7 +57,9 @@ Dialog 1
    "and 3 private repos"; Show all; Let me pick after the preview.
 3. **Leave repos out** - "Leave any repos out of the numbers?" Options: No, count everything
    (Recommended); Yes, I'll type the names. Name a few repos from the list in the question so the
-   user sees what counts. Forks are always left out and are not asked about.
+   user sees what counts. Forks are always left out and are not asked about. When they type names,
+   tell them the contribution total and the streak still count those repos: GitHub's calendar cannot
+   leave one out.
 
 Dialog 2
 
@@ -76,7 +78,9 @@ Write `FOLDER/recap.json`:
 - `names`: `"hide"`, `"show"`, or a list of private repo names to show. "Let me pick" starts as
   `"hide"` and is settled in step 4.
 - `soundtrack`: `calm`, `bright` or `none`. `theme`: `classic`, `light` or `green`.
-- `exclude`: repo names (or `owner/name`) to leave out of every number.
+- `exclude`: repo names (or `owner/name`) to leave out of the commit, pull request, review, repo and
+  release numbers. GitHub's contribution calendar cannot leave a repo out, so the contribution, streak and
+  day counts still include them.
 
 ## Step 3: Gather the stats
 

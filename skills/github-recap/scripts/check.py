@@ -29,6 +29,18 @@ def by_os(win, mac, linux):
     return win if WIN else mac if MAC else linux
 
 
+def tzdata_missing(load=None):
+    """True when this Python cannot read time zones by name. Windows has no database of its own, and
+    gather.py runs under this Python."""
+    try:
+        if load is None:
+            from zoneinfo import ZoneInfo as load
+        load('America/New_York')
+        return False
+    except Exception:
+        return True
+
+
 def main():
     missing, warnings, found = [], [], {}
 
@@ -78,6 +90,10 @@ def main():
              ' (or set RECAP_PYTHON to your Python)')
     elif code != 0:
         miss('numpy, scipy and Pillow', 'make the soundtrack and the motion blur', f'{PY} -m pip install numpy scipy pillow')
+
+    # time zones by name, for the commit hours
+    if tzdata_missing():
+        miss('tzdata', 'lets the recap read your commit hours in any time zone', f'"{sys.executable}" -m pip install tzdata')
 
     # ffmpeg with the H.264 encoder
     code, out = run(['ffmpeg', '-hide_banner', '-encoders'])
