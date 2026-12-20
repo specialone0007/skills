@@ -90,8 +90,14 @@ python SCRIPTS/gather.py FOLDER
 
 Run it in the background: a busy account takes several minutes (it reads every commit and the files
 of every merged pull request). It writes `FOLDER/stats.json` and prints a summary. If the summary
-has `notes`, tell the user in one line each which cards are partial and why (rate limit, the
-search's 1,000 pull request cap). Exit code 1 means `gh` failed; show its message.
+has `notes`, pass each on to the user in one line:
+- a partial card and why: the rate limit, or the search's 1,000 pull request cap;
+- too many repos left out for GitHub search, so the pull request and code review cards still count
+  them;
+- a name to leave out that matched no repo. Ask whether it was a typo; if they give the right name,
+  fix `exclude` in `recap.json` and run gather again.
+
+Exit code 1 means `gh` failed; show its message.
 
 ## Step 4: Preview and approve
 
