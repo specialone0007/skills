@@ -91,9 +91,13 @@ def fetch(login, year, exclude, log=print):
     skip = {e.lower() for e in exclude}
     every = reachable_repos(frm)
     reach = [r for r in every if r['name'].lower() not in skip and r['full'].lower() not in skip]
-    # the searches leave the same repos out, when they fit in one search
-    leave_out = exclude_qualifiers(exclude, every, f'author:{login} is:pr is:merged created:{year}-01-01..{year}-12-31')
-    if exclude and not leave_out:
+    # the searches leave the same repos out, when they fit in the longest search, the reviewed-by one
+    leave_out, unknown, too_long = exclude_qualifiers(
+        exclude, every, f'type:pr reviewed-by:{login} -author:{login} created:{year}-01-01..{year}-12-31')
+    if unknown:
+        notes.append(f"No repo you can reach is named {', '.join(unknown)}, so nothing was left out for "
+                     f"{'it' if len(unknown) == 1 else 'them'}.")
+    if too_long:
         notes.append('Too many repos are left out for GitHub search, so the pull request and code review '
                      'cards still count them.')
 
@@ -156,8 +160,9 @@ def fetch(login, year, exclude, log=print):
 
     log('Reading code review')
     span = f'created:{year}-01-01..{year}-12-31 {leave_out}'.strip()
-    # both count pull requests by other people only
-    review = {'commented_prs': count(f'type:pr commenter:{login} -author:{login} {span}'),
+    # comments count on any pull request, the user's own included: reviewing your own work in its
+    # thread is review too. Formal reviews can only be on other people's pull requests.
+    review = {'commented_prs': count(f'type:pr commenter:{login} {span}'),
               'reviewed_others': count(f'type:pr reviewed-by:{login} -author:{login} {span}')}
 
     log('Reading new repos and releases')
@@ -183,17 +188,23 @@ def fetch(login, year, exclude, log=print):
 
 
 def exclude_qualifiers(exclude, repos, longest=''):
-    """GitHub search qualifiers that leave the user's excluded repos out. A bare name stands for every
-    reachable repo with that name; an owner/name is used as given. GitHub refuses a search over 256
-    characters, so when the longest search plus the qualifiers would pass that, there are none."""
-    full = []
+    """GitHub search qualifiers that leave the user's excluded repos out, as (qualifiers, names that
+    matched no repo, too long). A bare name stands for every reachable repo with that name; an
+    owner/name is used as given. GitHub refuses a search over 256 characters, so when the longest
+    search plus the qualifiers would pass that, the qualifiers are empty and too long is True."""
+    full, unknown = [], []
     for e in exclude:
         if '/' in e:
             full.append(e)
-        else:
-            full += [r['full'] for r in repos if r['name'].lower() == e.lower()]
+            continue
+        found = [r['full'] for r in repos if r['name'].lower() == e.lower()]
+        full += found
+        if not found:
+            unknown.append(e)
     q = ' '.join(f'-repo:{f}' for f in dict.fromkeys(full))
-    return '' if len(f'{longest} {q}') > 256 else q
+    if q and len(f'{longest} {q}') > 256:
+        return '', unknown, True
+    return q, unknown, False
 
 
 def count(q):

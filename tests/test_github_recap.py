@@ -128,19 +128,31 @@ class ExcludeTests(unittest.TestCase):
              {'full': 'octocat/site', 'name': 'site'}]
 
     def test_a_bare_name_leaves_out_every_repo_with_that_name(self):
-        self.assertEqual(gather.exclude_qualifiers(['App'], self.REPOS), '-repo:octocat/app -repo:acme/app')
+        self.assertEqual(gather.exclude_qualifiers(['App'], self.REPOS), ('-repo:octocat/app -repo:acme/app', [], False))
 
     def test_an_owner_and_name_is_used_as_given_once(self):
-        self.assertEqual(gather.exclude_qualifiers(['acme/app', 'acme/app'], self.REPOS), '-repo:acme/app')
+        self.assertEqual(gather.exclude_qualifiers(['acme/app', 'acme/app'], self.REPOS), ('-repo:acme/app', [], False))
 
     def test_qualifiers_that_would_pass_the_search_limit_are_dropped(self):
         many = [{'full': f'octocat/repo-{i}', 'name': f'repo-{i}'} for i in range(20)]
-        query = 'author:octocat is:pr is:merged created:2026-01-01..2026-12-31'
-        self.assertEqual(gather.exclude_qualifiers([r['name'] for r in many], many, query), '')
-        self.assertEqual(gather.exclude_qualifiers(['repo-1'], many, query), '-repo:octocat/repo-1')
+        query = 'type:pr reviewed-by:octocat -author:octocat created:2026-01-01..2026-12-31'
+        self.assertEqual(gather.exclude_qualifiers([r['name'] for r in many], many, query), ('', [], True))
+        self.assertEqual(gather.exclude_qualifiers(['repo-1'], many, query), ('-repo:octocat/repo-1', [], False))
+
+    def test_the_limit_is_measured_on_the_longest_search(self):
+        # qualifiers that fit after the shorter merged search but not after the reviewed-by one
+        repos = [{'full': f'octocat/{c * 22}', 'name': c * 22} for c in 'abcde']
+        merged = 'author:octocat is:pr is:merged created:2026-01-01..2026-12-31'
+        review = 'type:pr reviewed-by:octocat -author:octocat created:2026-01-01..2026-12-31'
+        names = [r['name'] for r in repos]
+        self.assertFalse(gather.exclude_qualifiers(names, repos, merged)[2])
+        self.assertTrue(gather.exclude_qualifiers(names, repos, review)[2])
+
+    def test_a_name_that_matches_no_repo_is_reported_not_called_too_long(self):
+        self.assertEqual(gather.exclude_qualifiers(['typo'], self.REPOS), ('', ['typo'], False))
 
     def test_nothing_left_out_adds_nothing(self):
-        self.assertEqual(gather.exclude_qualifiers([], self.REPOS), '')
+        self.assertEqual(gather.exclude_qualifiers([], self.REPOS), ('', [], False))
 
 
 class CheckTests(unittest.TestCase):
