@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="282" viewBox="0 0 900 282" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" role="img" aria-labelledby="t d">
 <title id="t">github-recap: how it works</title>
 <desc id="d">Three steps lead to the video: you answer five questions, the stats are read from GitHub, and every card is shown as a still to check. Then a two-minute 1080x1350 video with its own soundtrack is rendered.</desc>
 <defs><linearGradient id="vg" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#2a1f4d"/><stop offset="0.55" stop-color="#121a2c"/><stop offset="1" stop-color="#0b0f19"/></linearGradient></defs>
-<rect x="0.5" y="0.5" width="899" height="281" rx="12" fill="#0d1117" stroke="#3d444d"/>
+<rect x="0.5" y="0.5" width="899" height="299" rx="12" fill="#0d1117" stroke="#3d444d"/>
 <text x="40" y="46" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f0f6fc">You<tspan font-weight="400" fill="#9198a1"> · answer five questions, check the stills</tspan></text>
 <text x="860" y="46" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#f0f6fc">You get<tspan font-weight="400" fill="#9198a1"> · a video to post</tspan></text>
 <rect x="40" y="70" width="200" height="160" rx="10" fill="#151b23" stroke="#3d444d"/>
@@ -128,6 +128,6 @@
 <path d="M742 212v8l6.5-4z" fill="#fff"/>
 <path d="M756 216H846" stroke="#30363d" stroke-width="3" stroke-linecap="round"/>
 <path d="M756 216H792" stroke="#f0883e" stroke-width="3" stroke-linecap="round"/>
-<text x="794" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#9198a1">2 min · 1080x1350 · soundtrack</text>
-<text x="40" y="258" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#7d8590">Every number on screen comes from GitHub. A busy year takes a few minutes to read and 15 to 40 minutes to render.</text>
+<text x="794" y="250" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#9198a1">2 min · 1080x1350 · soundtrack</text>
+<text x="40" y="276" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#7d8590">Every number on screen comes from GitHub. A busy year takes a few minutes to read and 15 to 40 minutes to render.</text>
 </svg>
