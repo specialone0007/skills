@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `github-recap`: numbers of 1,000 and more roll like smaller ones. Every digit, the ones before the comma included, now spins at its own speed and they all settle together, so no two digits move in step and the front no longer crawls from 0 to 1 while the rest spin.
+
 ## [0.2.1] - 2026-12-21
 
 ### Changed
