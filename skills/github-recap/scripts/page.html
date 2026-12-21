@@ -361,19 +361,21 @@ const easeInOutSine = x => (1 - Math.cos(Math.PI * clamp(x))) / 2;
 // roll:start
 // Each column travels further than the one to its left, so every digit spins at its own speed and
 // none moves in step with another. Under 1,000 a column goes round no more often than a real odometer
-// would. From 1,000 up that cap is lifted: the digits before the comma ("lead" columns) would
-// otherwise turn only 0 to 1 or 1 to 11, so two of them would crawl or move together while the rest
-// spin; and each column travels at least LEAD_GAP digits further than the one to its left, so no two
-// spin at nearly the same speed. These functions are pure and tested in tests/test_github_recap.py.
-const ROLL_BASE = 20, ROLL_PER_DIGIT = 4, LEAD_GAP = 5;
-const leadCols = (V, digits) => V >= 1000 ? digits - 3 : 0;
-function travels(cols, lead = 0) {
+// would. From 1,000 up (a "big roll") that cap is lifted for every column, since the digits before
+// the comma would otherwise turn only 0 to 1 or 1 to 11, and two of them would crawl or move together
+// while the rest spin; each column also travels at least BIG_GAP digits further than the one to its
+// left, so no two spin at nearly the same speed. These functions are pure and tested in
+// tests/test_github_recap.py.
+const ROLL_BASE = 20, ROLL_PER_DIGIT = 4, BIG_GAP = 5;
+// A clock such as 23:00 is counted in minutes (1,380), so it is never a big roll.
+const bigRoll = (V, clock) => !clock && V >= 1000;
+function travels(cols, big = false) {
   const n = cols.length, top = ROLL_BASE + ROLL_PER_DIGIT * n;
   let prev = -1;
   return cols.map((c, i) => {
-    const goal = top * (i + 1) / n, kTrue = lead ? Infinity : Math.floor(Math.floor(c.V / c.P) / c.R);
+    const goal = top * (i + 1) / n, kTrue = big ? Infinity : Math.floor(Math.floor(c.V / c.P) / c.R);
     let k = Math.min(kTrue, Math.max(0, Math.round((goal - c.d) / c.R - 0.01)));
-    while (i && c.d + k * c.R < prev + (lead ? LEAD_GAP : 1) && k < kTrue) k++;
+    while (i && c.d + k * c.R < prev + (big ? BIG_GAP : 1) && k < kTrue) k++;
     prev = c.d + k * c.R;
     return prev;
   });
@@ -432,8 +434,7 @@ cards.forEach(c => {
         blur: blur.firstChild, url: `url(#${blur.id})` });
       j++;
     }
-    const lead = clock ? 0 : leadCols(e.V, e.cols.length);
-    travels(e.cols, lead).forEach((T, i) => e.cols[i].T = T);
+    travels(e.cols, bigRoll(e.V, clock)).forEach((T, i) => e.cols[i].T = T);
     e.prog = e.dataset.sync ? u => easeInOutSine((u - e.from) / (e.land - e.from))
                             : u => rollCurve((u - e.at) / (e.land - e.at));
     e.value = u => e.V * e.prog(u);
