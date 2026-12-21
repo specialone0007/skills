@@ -1,7 +1,7 @@
-"""Tests for skills/github-recap/scripts/gather.py, the repo-name and tempo rules in page.html and the time zone check in check.py.
+"""Tests for skills/github-recap/scripts/gather.py, the repo-name, tempo and number-roll rules in page.html and the time zone check in check.py.
 
-Only the parts that turn GitHub's answers into stats, decide which repo names the video shows and
-set how long each card lasts are tested here: they are pure, so the tests feed them made-up answers
+Only the parts that turn GitHub's answers into stats, decide which repo names the video shows, set
+how long each card lasts and decide how far each digit of a number spins are tested here: they are pure, so the tests feed them made-up answers
 and need no network, no gh and no sign-in. Standard library only; the page.html tests run its rules
 with node and are skipped where node is not installed:
 
@@ -230,6 +230,59 @@ class PaceTests(unittest.TestCase):
     def test_a_late_number_grows_the_card_by_whole_bars(self):
         # at 120 BPM a bar is 2 s: a number landing at 5 s needs 5 + 1.5 to read + 1 to slide = 7.5 s
         self.assertEqual(self.run_page('[cardBars(3, null, timing(120)), cardBars(3, 5, timing(120))]'), [3, 4])
+
+
+@unittest.skipUnless(shutil.which('node'), 'node is not installed')
+class RollTests(unittest.TestCase):
+    """Runs page.html's travels: from 1,000 up every digit spins at its own speed, the ones before the
+    comma included, and numbers under 1,000 keep their old spin."""
+    BIG = (1000, 1234, 2740, 9999, 10000, 11654, 99999, 123456)
+
+    def run_roll(self, expr):
+        page = PAGE.read_text(encoding='utf-8')
+        fn = page[page.index('// roll:start'):page.index('// roll:end')]
+        out = subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({expr}))'],
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def readings(self, values, steps=10):
+        # the columns the page builds for a plain number: one per digit, place values 10 ** k
+        return self.run_roll(
+            f'{list(values)}.map(V => {{ const s = String(V);'
+            ' const cols = [...s].map((ch, j) => ({ P: 10 ** (s.length - 1 - j), R: 10, d: +ch, V }));'
+            ' const big = bigRoll(V, false);'
+            ' travels(cols, big).forEach((T, i) => cols[i].T = T);'
+            f' return {{ big, T: cols.map(c => c.T), shown: [...Array({steps} + 1).keys()]'
+            f'.map(k => cols.map(c => Math.round(c.T * k / {steps}) % 10).join("")) }}; }})')
+
+    def test_every_number_lands_on_its_own_digits(self):
+        values = (7, 42, 347, 999) + self.BIG
+        for V, r in zip(values, self.readings(values)):
+            self.assertEqual(r['shown'][-1], str(V))
+
+    def test_no_two_digits_of_a_big_number_spin_in_step(self):
+        # each column at least 5 digits further than the one to its left, the ones before the comma too
+        for V, r in zip(self.BIG, self.readings(self.BIG, steps=1)):
+            self.assertTrue(r['big'], V)
+            self.assertTrue(all(b - a >= 5 for a, b in zip(r['T'], r['T'][1:])), f'{V}: {r["T"]}')
+
+    def test_the_digits_before_the_comma_spin_instead_of_crawling(self):
+        # a 1 before the comma used to turn only 0 to 1, or 1 to 11 next to it
+        for V, r in zip(self.BIG, self.readings(self.BIG, steps=1)):
+            self.assertTrue(all(t >= 9 for t in r['T'][:len(str(V)) - 3]), f'{V}: {r["T"]}')
+        self.assertEqual(self.readings((11654,), steps=1)[0]['T'], [11, 21, 26, 35, 44])
+
+    def test_numbers_under_a_thousand_keep_their_spin(self):
+        self.assertEqual([r['T'] for r in self.readings((7, 347, 999), steps=1)], [[7], [3, 24, 27], [9, 19, 29]])
+        self.assertFalse(self.readings((999,), steps=1)[0]['big'])
+
+    def test_a_late_peak_hour_is_never_a_big_roll(self):
+        # 23:00 is 1,380 minutes; the page rolls a clock as hours 0-2, 0-9 and minutes 0-5, 0-9
+        clock = ('[["2", 600, 10], ["3", 60, 10], ["0", 10, 6], ["0", 1, 10]]'
+                 '.map(([d, P, R]) => ({ P, R, d: +d, V: 1380 }))')
+        self.assertEqual(self.run_roll(f'[bigRoll(1380, true), bigRoll(1380, false),'
+                                       f' travels({clock}, bigRoll(1380, true)), travels({clock})]'),
+                         [False, True, [2, 13, 24, 40], [2, 13, 24, 40]])
 
 
 class LanguageTests(unittest.TestCase):
