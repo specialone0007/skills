@@ -163,6 +163,15 @@ A few optional git settings adapt it to your habits, such as which repositories 
 
 ## GitHub Recap
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset=".github/assets/github-recap-narrow.svg">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/github-recap-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/github-recap-light.svg">
+    <img src=".github/assets/github-recap-light.svg" alt="github-recap in four steps: you answer five questions, the skill reads your stats from GitHub, you check a preview sheet of every card as a still, and you get a two-minute 1080x1350 video with a soundtrack.">
+  </picture>
+</p>
+
 A video of about two minutes on your year on GitHub: contributions, your longest streak, the hours you code, your top repos and languages, pull requests and code review, in 1080x1350 for a LinkedIn or X post, with a soundtrack made on your computer.
 
 Every number on screen comes from GitHub, read through the `gh` CLI for the account it is signed in to. Nothing is typed in by hand.
