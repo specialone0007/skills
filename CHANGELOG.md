@@ -2,6 +2,16 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.4] - 2026-12-23
+
+### Added
+
+- [docs/skill-structure.md](docs/skill-structure.md) describes one layout for every skill, small or large, and [docs/moving-a-skill.md](docs/moving-a-skill.md) how to move an older skill into it. `tools/check_skills.py` checks the layout, and `tools/compare_skill.py` lists every sentence that a move changed.
+
+### Changed
+
+- `tidy-commits` and `github-recap`: the skill text follows the common layout, with the rules first and each step ending in a line that says when it is done. The scripts and what the skills do are the same.
+
 ## [0.2.3] - 2026-12-23
 
 ### Changed
@@ -71,6 +81,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.2.4]: https://github.com/specialone0007/skills/releases/tag/v0.2.4
 [0.2.3]: https://github.com/specialone0007/skills/releases/tag/v0.2.3
 [0.2.2]: https://github.com/specialone0007/skills/releases/tag/v0.2.2
 [0.2.1]: https://github.com/specialone0007/skills/releases/tag/v0.2.1

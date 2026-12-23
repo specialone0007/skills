@@ -1,10 +1,10 @@
-# Credit lines
+# Credit Lines
 
 `Signed-off-by` and `Co-authored-by` lines of the original commits are never
 lost silently. The script carries over the ones it can place on its own and
 stops for the ones only the plan can place.
 
-## Where a `Co-authored-by` line counts
+## Where A `Co-authored-by` Line Counts
 
 Wherever it stands: in the last paragraph, above a `Fixes #12` line, indented,
 in a list, quoted, in bold, in brackets inside a sentence, and in the subject
@@ -21,7 +21,7 @@ credit lines: keep them in the messages you write, like any other trailer.
 - Leave a line out only when the user says so, by naming it in
   `"dropTrailers"` next to `commits` in the plan.
 
-## Where a `Signed-off-by` line counts
+## Where A `Signed-off-by` Line Counts
 
 As a sign-off where one closes a message: in the last paragraph, in a paragraph
 of its own above it, or right under the last sentence. Those are reported in
@@ -32,7 +32,7 @@ real sign-off or only a quote, so it is yours to place like a co-author line:
 keep it in the message of the new commit it belongs to, or name it in
 `dropTrailers` when the user says so.
 
-## Other trailers
+## Other Trailers
 
 `Reviewed-by`, `Co-developed-by`, `Change-Id` and the like are not carried for
 you. Keep them in the messages you write.

@@ -12,7 +12,7 @@ git config --add tidy.pointer <branch or glob>  # a deploy pointer moved by forc
 git config --global tidy.fetchTimeout <seconds> # how long one call to the remote may take (default 120)
 ```
 
-## Own and guest repos
+## Own And Guest Repos
 
 `inspect` reports which one a repo is, as `kind`.
 
@@ -24,7 +24,7 @@ git config --global tidy.fetchTimeout <seconds> # how long one call to the remot
 - `tidy.guest true` makes one repo a guest repo whatever its owner, and never
   checks the shape of its subjects.
 
-## Where the script keeps its files
+## Where The Script Keeps Its Files
 
 Plans, the run state and the default log live under `.git/`, so a throwaway
 cloud session loses them with the session; the chat keeps the report. `tidy.log`

@@ -81,6 +81,8 @@ claude plugin uninstall specialone0007-skills@specialone0007
 
 More skills follow, one at a time. None assumes a framework, a language or a folder layout: each reads the conventions from the repository it runs in.
 
+All of them are laid out the same way, described in [Skill Structure](docs/skill-structure.md): one short file with the rules and the steps, and extra files that the agent opens only when a step needs them.
+
 ## Tidy Commits
 
 <p align="center">

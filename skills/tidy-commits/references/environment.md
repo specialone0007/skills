@@ -1,7 +1,16 @@
-# Where and how the script runs
+# Where And How The Script Runs
 
 Read the section a stop or a note points at. None of this needs an action on a
 normal run.
+
+- Requirements
+- The Throwaway Checkout
+- The Network
+- What Counts As Pushed
+- Clones That Follow Only Part Of A Remote
+- Which Repo, And What State It Is In
+- Git Settings
+- Housekeeping
 
 ## Requirements
 
@@ -14,7 +23,7 @@ normal run.
   Git Bash's tools (`ls`, `grep`, `sed`) are on PATH for the checks, also when
   the run was started from PowerShell or cmd.
 
-## The throwaway checkout
+## The Throwaway Checkout
 
 Checks run in a temporary checkout in the system temp folder. It is removed
 when the run ends, and a killed run's checkout is removed by the next run.
@@ -43,7 +52,7 @@ when the run ends, and a killed run's checkout is removed by the next run.
   is on, git would take a second checkout for the real folder. `apply --check`
   sees that, stops before it runs anything, and says to use `--no-check`.
 
-## The network
+## The Network
 
 - `inspect` fetches the push remote, and `apply` fetches it again just before
   it rewrites. Both use the credentials the user already has for `git fetch`.
@@ -58,7 +67,7 @@ when the run ends, and a killed run's checkout is removed by the next run.
   clone), any git command can reach the remote. Every git call is told not to
   ask for a password; only the fetch has a time limit.
 
-## What counts as pushed
+## What Counts As Pushed
 
 - Everything under `refs/remotes/`, also where no remote is configured behind
   it (git-p4 and git-svn keep what they sent there).
@@ -68,7 +77,7 @@ when the run ends, and a killed run's checkout is removed by the next run.
   pushed. A branch that an earlier fetch of the user's own pruned, or a push
   made by URL with no remote set up, leaves no such record.
 
-## Clones that follow only part of a remote
+## Clones That Follow Only Part Of A Remote
 
 A clone made with `git clone --single-branch`, a shallow CI checkout, a remote
 added without a fetch setting, or a remote that was never fetched has no record
@@ -81,7 +90,7 @@ of what was pushed on the other branches.
   large repo that fetch can be big.
 - If such a remote cannot be reached, or with `--no-fetch`, the run stops.
 
-## Which repo, and what state it is in
+## Which Repo, And What State It Is In
 
 - The repo is the one the folder (or `--repo`) belongs to. `GIT_DIR` and
   `GIT_WORK_TREE` in the environment are not followed, so the script is safe to
@@ -94,7 +103,7 @@ of what was pushed on the other branches.
   commit or in its index, is not regrouped. The run stops, because that project
   would point at a commit that is on no branch.
 
-## Git settings
+## Git Settings
 
 - The new commits are built in an index file of the script's own inside
   `.git`, never a split index, so `core.splitIndex` and its expiry setting do

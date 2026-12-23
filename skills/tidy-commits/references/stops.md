@@ -6,7 +6,7 @@ do in `next`. This file gives the background for the ones that need a decision
 from the user. Never work around a stop, and never set a `tidy.*` setting or run
 `mark --put-back` yourself: quote the command to the user.
 
-## Whose commits these are
+## Whose Commits These Are
 
 Commits by any other address than `user.email` or a `tidy.email` belong to
 someone else and are never rewritten. Where a CI job or a container sets
@@ -26,14 +26,14 @@ someone else and are never rewritten. Where a CI job or a container sets
   and `mark` stops the same way. Ask the user: the commits may be theirs under
   another address, or someone else's to sort out.
 
-## A tag on a commit
+## A Tag On A Commit
 
 A tag on a commit that would be regrouped stops the run: the tag may already be
 on the remote, and it would stay on the old commit. The user moves or deletes
 the tag, or the commits are marked as they are. A tag that git cannot read
 stops the run too, since it would hide the others.
 
-## Commits that were taken off the remote
+## Commits That Were Taken Off The Remote
 
 Commits that were on a remote branch and are gone from it now stop the run,
 because someone force-pushed them away, and a push would put them back. The
@@ -48,7 +48,7 @@ run as well (a tag, another author's commit), the stop names both.
   run, and a pattern never covers the branch being tidied or a long-lived one
   such as `main`.
 
-## Plans the script sends back
+## Plans The Script Sends Back
 
 - **A file moved without changes, split over two commits.** Both sides of a
   rename go in one commit. If the two are unrelated files that only hold the
