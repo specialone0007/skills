@@ -217,7 +217,8 @@ Rules for the files:
 - Shell or awk code with `$0` or `$1` goes in a script or a reference file. In `SKILL.md`
   Claude Code can replace it with what the user typed, unless it is written `\$1`.
 - The file name says what is inside: `fixing.md`, not `step-3.md` or `details.md`.
-- A file over 100 lines starts with a list of its sections. A file over 16,000 characters
+- A file over 100 lines starts with a list of its sections, right under the title or under a
+  heading "Contents", "Sections" or "Table Of Contents". A file over 16,000 characters
   is split like `SKILL.md`: by step, by case or by topic.
 - All files sit directly in `references/`, however many there are. Only a set of templates
   gets its own folder.

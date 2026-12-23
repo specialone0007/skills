@@ -27,6 +27,8 @@ READ_FILES_NO_STEPS = (
 FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")
 # A name with a blank or a pattern in it, such as `references/<lang>.md`, is no path.
 PATH = re.compile(r"(?<![\w.\-])(references|scripts|assets)/([\w.\-/]*[\w\-/])(?![\w\-/]|\.?[<*{])")
+# The folder of a set of templates, in `references/letters/<lang>.md`.
+PATTERN_FOLDER = re.compile(r"(?<![\w.\-])(references/(?:[\w.\-]+/)*[\w.\-]+)/[\w.\-]*[<*{]")
 # What may stand before a path: nothing, ./, a folder Claude Code fills in, or "<this skill's folder>".
 BEFORE = re.compile(r"(?:(?<![\w./])\.|\$\{CLAUDE_\w+\}|skill's folder>)/$")
 # "`SCRIPTS`: this skill's `scripts` folder" in Setup.
@@ -157,7 +159,7 @@ def check_reference(text: str, arguments: list[str]) -> list[str]:
     if len(lines) > LIST_FROM_LINES:
         second = [(title, i) for level, title, i in heads if level == 2]
         # The list stands above the first section, or is a section of its own.
-        if second and second[0][0].lower() in ("contents", "sections"):
+        if second and second[0][0].lower() in ("contents", "sections", "table of contents"):
             second = second[1:]
         opening = "\n".join(lines[:second[0][1]]) if second else ""
         first = re.search(r"(?m)^\s*(?:[-*]|\d+\.)\s", opening)
@@ -178,6 +180,15 @@ def named_paths(text: str, short_names: dict[str, str]) -> set[str]:
         inside = r"(?<![\w/])" + name + r"\}?/([\w.\-/]*[\w\-/])(?![\w\-/]|\.?[<*{])"
         paths |= {f"{folder}/{rest}" if folder else rest for rest in re.findall(inside, text)}
     return paths
+
+
+def named_folders(text: str, short_names: dict[str, str]) -> set[str]:
+    """Every folder in `references/` that the text names, alone or before a blank or a pattern."""
+    for name, folder in short_names.items():
+        text = re.sub(r"(?<![\w/])" + name + r"\}?/", f"./{folder}/" if folder else "./", text)
+    blanks = {m[1] for m in PATTERN_FOLDER.finditer(text)
+              if text[m.start() - 1:m.start()] != "/" or BEFORE.search(text[:m.start()])}
+    return blanks | {p.rstrip("/") for p in named_paths(text, {})}
 
 
 def text_of(file: Path) -> str | None:
@@ -220,10 +231,11 @@ def check_skill(folder: Path) -> tuple[list[str], list[str]]:
     for path in sorted(paths):
         if not exists(folder, path):
             problems.append(f"names {path}, which does not exist (in the user's repository: write <repo>/{path})")
+    folders = named_folders(body, short_names)
     for file in references:
         inside = file.relative_to(folder).as_posix()
         parent = file.parent.relative_to(folder).as_posix()
-        if inside not in paths and (parent == "references" or parent not in {p.rstrip("/") for p in paths}):
+        if inside not in paths and (parent == "references" or parent not in folders):
             problems.append(f"does not name {inside}")
     errors = [f"SKILL.md: {p}" for p in problems]
 

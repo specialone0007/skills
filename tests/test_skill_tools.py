@@ -144,6 +144,12 @@ class CheckTests(FolderTest):
     def test_the_purpose_is_needed(self):
         self.assert_error("purpose", GOOD.replace("# My Skill\n\nMakes a thing.\n", "# My Skill\n"))
 
+    def test_there_is_one_title_at_the_start(self):
+        for text in (GOOD + "\n# Another\n", GOOD.replace("# My Skill\n", ""),
+                     GOOD.replace("# My Skill\n\nMakes a thing.\n", "") + "\n# My Skill\n\nMakes a thing.\n"):
+            with self.subTest(text[-40:]):
+                self.assert_error("one # title", text)
+
     def test_steps_or_rules_are_needed(self):
         self.assert_error("neither", GOOD.split("## Rules")[0])
 
@@ -170,9 +176,37 @@ class CheckTests(FolderTest):
         self.write("references/more.md", "# More\n")
         self.assert_error("references/more.md", self.with_file("Pick one from `references/letters/`."))
 
+    def test_a_blank_in_the_file_name_names_the_folder_of_templates(self):
+        self.write("references/letters/a.md", "# A\n")
+        text = self.with_file("Read `references/letters/<lang>.md`.")
+        self.assertEqual(self.errors(text), [])
+        self.assertEqual(self.errors(text.replace("letters/<lang>.md", "letters/letter-*.md")), [])
+        for setup, path in (("`REFS`: this skill's `references` folder", "REFS"),
+                            ("`SKILL`: this skill's folder", "SKILL/references")):
+            with self.subTest(path):
+                short = text.replace("## Steps", f"## Setup\n\n- {setup}.\n\n## Steps")
+                self.assertEqual(self.errors(short.replace("references/letters", path + "/letters")), [])
+        self.assert_error("references/letters/a.md", self.with_file("Read `docs/references/letters/<lang>.md`."))
+        self.assert_error("references/letters/a.md", self.with_file("Read `references/<lang>.md`."))
+        self.write("references/more.md", "# More\n")
+        self.assert_error("references/more.md", text)
+
     def test_the_paragraph_about_reading_files_is_needed(self):
         self.write("references/more.md", "# More\n")
         self.assert_error("does not start with the paragraph", GOOD.replace("Run it.", "Read `references/more.md`."))
+
+    def test_a_skill_without_steps_has_the_paragraph_under_read_more(self):
+        self.write("references/more.md", "# More\n")
+        text = GOOD.split("## Steps")[0] + f"## Read More\n\n{check.READ_FILES_NO_STEPS}\n\n- `references/more.md`: more.\n"
+        self.assertEqual(self.errors(text), [])
+        self.assert_error("Read More does not start", text.replace(check.READ_FILES_NO_STEPS + "\n\n", ""))
+
+    def test_a_picture_needs_only_to_be_named(self):
+        self.write("references/more.md", "")
+        (self.skill / "references" / "shot.png").write_bytes(b"\x89PNG\r\n\xff\xfe" + b"\n" * 200)
+        text = self.with_file("Read `references/more.md` and `references/shot.png`.")
+        self.assertEqual(self.errors(text), [])
+        self.assert_error("does not name references/shot.png", self.with_file())
 
     def test_named_files_exist(self):
         self.assert_error("scripts/run.py", GOOD.replace("Run it.", "Run `scripts/run.py`."))
@@ -228,8 +262,12 @@ class CheckTests(FolderTest):
         self.assert_error("lacks: One `Part`, Two", self.with_file())
         self.write("references/more.md", text.replace("Intro.", "- One\n  part\n- Two"))
         self.assertEqual(self.errors(self.with_file()), [])
-        self.write("references/more.md", text.replace("Intro.", "## Contents\n\n- One Part\n- Two"))
-        self.assertEqual(self.errors(self.with_file()), [])
+        for heading in ("Contents", "Sections", "Table Of Contents"):
+            with self.subTest(heading):
+                self.write("references/more.md", text.replace("Intro.", f"## {heading}\n\n- One Part\n- Two"))
+                self.assertEqual(self.errors(self.with_file()), [])
+        self.write("references/more.md", text.replace("Intro.", "## Overview\n\n- One Part\n- Two"))
+        self.assert_error("lacks: Overview", self.with_file())
 
     def test_a_reference_file_has_the_same_size_limit(self):
         self.write("references/more.md", "# More\n" + "a" * (check.MAX_CHARS - 7))
