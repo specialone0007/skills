@@ -11,98 +11,117 @@ would publish become as few logical commits as the change has separate reasons.
 You decide the grouping and the messages. `scripts/tidy.py` does every Git step, so
 nothing is rebuilt by hand.
 
-Run it from the repo folder, or pass `--repo <path>`:
+Related skills, where they are installed:
+
+- Use `commit-critic` when the ask is a review of one commit or a staged change, not its grouping.
+- Use `pr-critic` when the ask is a review of a pull request or a whole branch.
+
+Needs: Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
+Windows that is the bash that comes with Git for Windows.
+
+## Rules
+
+### Never
+
+- Rebuild commits by hand (`reset --soft`, `rebase -i`, `commit --amend` chains)
+  instead of `apply`.
+- Rewrite or force-push commits already pushed without the user's yes.
+- Run `mark --put-back` before the user has said those commits may go back on
+  the remote.
+- Write `refs/tidied/*` or change a `tidy.*` setting yourself.
+- Stash, reset or commit someone else's uncommitted edits to get a clean
+  folder. The script does not need one.
+- Edit or delete `.git/tidy-state.json`. If `tidy.py` says another run is in
+  progress and none is, tell the user the state file path it printed; deleting
+  it is theirs to do.
+
+## Setup
+
+Run `scripts/tidy.py` from the repo folder, or pass `--repo <path>`:
 `python <this skill's folder>/scripts/tidy.py <subcommand>`, with whichever of
 `python`, `python3` or `py -3` the machine has. It prints one JSON object
 (`--format text` prints the same as plain lines). Exit 0 means done, 3 means
 stopped with a reason in `stop`, 1 means an error. Options go before or after the
 subcommand, and `--help` prints the usage.
 
-## A small push
+With no network, add `--no-fetch` to `inspect` and `apply`, and say in your
+report that the remote was not fetched.
+
+## Steps
+
+When a step sends you to a file, read all of it, or all of the section it names, before you
+go on, unless you have read it since the conversation was last compacted. When it names a
+condition, read the file only if the condition holds. After a compaction, first read again
+what Setup and the current step name, on the same conditions.
 
 Most runs are this short: `inspect`; if `markable` is true and each commit is
 already one logical change with a subject that says what it does, `mark`; then
 push if the user asked for a push. Everything below is for the rest.
 
-## Steps
+### 1. Inspect
 
-1. **Inspect.** `tidy.py inspect` fetches the push remote, then reports what the
-   next push would publish. A slow remote can take a few minutes, so run it in
-   the foreground with a timeout of 5 minutes or more.
+`tidy.py inspect` fetches the push remote, then reports what the next push would
+publish. A slow remote can take a few minutes, so run it in the foreground with
+a timeout of 5 minutes or more.
 
-   - `commits`: the unpushed commits, oldest first, with their bodies.
-   - `files`: the changed files, each with its number of `hunks`. Hunks are
-     numbered from 1 in the order they stand in that file's diff; `hunkAt`
-     lists the line each one starts at in the new file. `diff`: the path of
-     the full diff.
-   - `style`: the rules new subjects follow, and `houseStyle`: recent subjects
-     to copy (see Messages).
-   - `signoffs`, `coauthors`, `signoffsToPlace`: credit lines the original
-     commits carry (see Messages).
-   - `untracked`, `uncommitted`: files with work that is in no commit.
-   - `markable`: whether the rules allow the commits to be recorded as they
-     are. Whether they are logical is still yours to judge (step 2).
-   - `notes`: anything else the run has to say, for example unpushed commits
-     by another author below yours, which stay as they are and are pushed with
-     yours. Pass the notes on in your report.
-   - `plan`: where to write the plan.
+- `commits`: the unpushed commits, oldest first, with their bodies.
+- `files`: the changed files, each with its number of `hunks`. Hunks are
+  numbered from 1 in the order they stand in that file's diff; `hunkAt`
+  lists the line each one starts at in the new file. `diff`: the path of
+  the full diff.
+- `style`: the rules new subjects follow, and `houseStyle`: recent subjects
+  to copy (see Messages).
+- `signoffs`, `coauthors`, `signoffsToPlace`: credit lines the original
+  commits carry (see Messages).
+- `untracked`, `uncommitted`: files with work that is in no commit.
+- `markable`: whether the rules allow the commits to be recorded as they
+  are. Whether they are logical is still yours to judge (step 2).
+- `notes`: anything else the run has to say, for example unpushed commits
+  by another author below yours, which stay as they are and are pushed with
+  yours. Pass the notes on in your report.
+- `plan`: where to write the plan.
 
-   What the result asks of you:
+What the result asks of you:
 
-   - `nothing`: no unpushed commits, or only a merge commit, so there is
-     nothing to tidy.
-   - `stop`: a rewrite is not safe. Do what the stop says (`next`, where it has
-     one). Where it offers `mark`, take it only if each commit is already a
-     logical change with a subject that says what it does; otherwise ask the
-     user, quoting the reason. Never work around a stop. Where it names a `tidy.*`
-     setting or `--put-back`, quote the command to the user and never run it
-     yourself. [references/stops.md](references/stops.md) explains each stop.
-   - `untracked` is not empty: each file must be committed first (then inspect
-     again), or named in your report with why it is not part of the change.
-   - `uncommitted` is not empty: these edits never block a run and are left
-     exactly as they are, since the script touches neither the folder nor the
-     index. If they belong to the change, commit them first, then inspect
-     again. Otherwise they are often another agent's work in progress: leave
-     them alone and name them in your report.
-2. **Read the diff**, then decide.
-   - The commits are already logical and `markable` is true: `tidy.py mark`,
-     then go to step 4. `markable` only says the rules allow it: `mark` refuses
-     more than 5 commits and any commit that fails the subject rules, whoever
-     its author. It cannot tell that `readme` or `use two` says too little, or
-     that two commits belong together. You can; if so, regroup them. It records the tip in `refs/tidied/<branch>`, which a push hook or
-     CI can read, and changes nothing else.
-   - Otherwise write `plan.json` at the `plan` path (it is inside `.git`, so it
-     can never be committed by accident).
-   - A commit body with a `PR Critic round <k>:` or `Commit Critic round <k>:`
-     line: read [references/pr-critic.md](references/pr-critic.md) before you
-     decide.
-3. **Apply.** `tidy.py apply <plan.json> --check "<cmd>" [--setup "<cmd>"]`, in
-   the foreground with your shell tool's longest timeout.
-   - `--check` is the repo's own build or typecheck command (package.json
-     scripts, Makefile, CI config, contributor docs), written in bash. It runs on
-     every new commit in a throwaway checkout. Pick one where (commits + 1) runs
-     fit in about 8 minutes; CI runs the full suite.
-   - `--setup` is what a fresh checkout needs first, for example `npm ci`. It
-     runs once. Each check starts clean, and only what `--setup` made carries
-     over, so put the install in `--setup` and the build in `--check`.
-   - If the checks cannot run in a fresh checkout at all, use `--no-check` and
-     say so in your report. A check that fails on a new commit is never a
-     reason for `--no-check`: regroup.
-   - `apply` fetches once more before it rewrites and looks again after the
-     checks have run: a push or a tag made meanwhile stops the run with nothing
-     changed.
-   - A `stop` leaves the branch exactly as it was. Fix the plan and apply once
-     more; after a second stop, report to the user.
-4. **Report, and push only if asked.** If the user asked for a push, run
-   `git push` as its own command (`git push -u <remote> <branch>` for a branch
-   that is not on the remote yet), then report (see Report Format). If they
-   asked only to tidy, report and stop: the commits stay local until they say
-   push.
+- `nothing`: no unpushed commits, or only a merge commit, so there is
+  nothing to tidy.
+- `stop`: a rewrite is not safe. Do what the stop says (`next`, where it has
+  one). Where it offers `mark`, take it only if each commit is already a
+  logical change with a subject that says what it does; otherwise ask the
+  user, quoting the reason. Never work around a stop. Where it names a `tidy.*`
+  setting or `--put-back`, quote the command to the user and never run it
+  yourself. [references/stops.md](references/stops.md) explains each stop.
+- `untracked` is not empty: each file must be committed first (then inspect
+  again), or named in your report with why it is not part of the change.
+- `uncommitted` is not empty: these edits never block a run and are left
+  exactly as they are, since the script touches neither the folder nor the
+  index. If they belong to the change, commit them first, then inspect
+  again. Otherwise they are often another agent's work in progress: leave
+  them alone and name them in your report.
 
-With no network, add `--no-fetch` to `inspect` and `apply`, and say in your
-report that the remote was not fetched.
+Done when: `inspect` ended without a `stop`, and every file in `untracked` and `uncommitted` is
+committed or noted for your report. After you fix what a stop names, inspect again. On
+`nothing`, or after a `mark` that a stop offered, go to step 4. On a stop that only the user
+can settle, the run ends with your report, which asks them.
 
-## plan.json
+### 2. Decide The Grouping
+
+**Read the diff**, then decide.
+
+- The commits are already logical and `markable` is true: `tidy.py mark`,
+  then go to step 4. `markable` only says the rules allow it: `mark` refuses
+  more than 5 commits and any commit that fails the subject rules, whoever
+  its author. It cannot tell that `readme` or `use two` says too little, or
+  that two commits belong together. You can; if so, regroup them. It records
+  the tip in `refs/tidied/<branch>`, which a push hook or CI can read, and
+  changes nothing else.
+- Otherwise write `plan.json` at the `plan` path (it is inside `.git`, so it
+  can never be committed by accident).
+- A commit body with a `PR Critic round <k>:` or `Commit Critic round <k>:`
+  line: read [references/pr-critic.md](references/pr-critic.md) before you
+  decide.
+
+#### plan.json
 
 ```json
 {
@@ -134,7 +153,7 @@ report that the remote was not fetched.
 - `"dropTrailers": ["Co-authored-by: ..."]`, next to `commits`, leaves a
   credit line out. Use it only when the user says so.
 
-## Grouping
+#### Grouping
 
 - One commit = one reason to change, revertable on its own.
 - Typical shape: a preparatory refactor; the feature or fix with its own tests;
@@ -149,7 +168,7 @@ report that the remote was not fetched.
 - Order so every commit builds: refactors and infrastructure first, code with
   its tests.
 
-### A long pile (dozens of commits)
+#### A Long Pile (Dozens Of Commits)
 
 This is the case the skill exists for. Never answer it with "push as is" or a
 hand rewrite; regroup it with `apply`.
@@ -165,7 +184,7 @@ hand rewrite; regroup it with `apply`.
 - If a stop message has no exit that works, report that message to the user
   word for word. Do not invent other options.
 
-## Messages
+#### Messages
 
 `inspect` reports which rules the new subjects follow, as `style`:
 
@@ -190,19 +209,43 @@ co-author or attribution line of your own.
 Read [references/trailers.md](references/trailers.md) when `coauthors` or
 `signoffsToPlace` is not empty, or `apply` stops on a credit line.
 
-## Never
+Done when: `mark` has recorded the commits, or `plan.json` names every changed file. If `mark`
+refuses commits of a review round, the run ends with your question to the user.
 
-- Rebuild commits by hand (`reset --soft`, `rebase -i`, `commit --amend` chains)
-  instead of `apply`.
-- Rewrite or force-push commits already pushed without the user's yes.
-- Run `mark --put-back` before the user has said those commits may go back on
-  the remote.
-- Write `refs/tidied/*` or change a `tidy.*` setting yourself.
-- Stash, reset or commit someone else's uncommitted edits to get a clean
-  folder. The script does not need one.
-- Edit or delete `.git/tidy-state.json`. If `tidy.py` says another run is in
-  progress and none is, tell the user the state file path it printed; deleting
-  it is theirs to do.
+### 3. Apply
+
+`tidy.py apply <plan.json> --check "<cmd>" [--setup "<cmd>"]`, in the
+foreground with your shell tool's longest timeout.
+
+- `--check` is the repo's own build or typecheck command (package.json
+  scripts, Makefile, CI config, contributor docs), written in bash. It runs on
+  every new commit in a throwaway checkout. Pick one where (commits + 1) runs
+  fit in about 8 minutes; CI runs the full suite.
+- `--setup` is what a fresh checkout needs first, for example `npm ci`. It
+  runs once. Each check starts clean, and only what `--setup` made carries
+  over, so put the install in `--setup` and the build in `--check`.
+- If the checks cannot run in a fresh checkout at all, use `--no-check` and
+  say so in your report. A check that fails on a new commit is never a
+  reason for `--no-check`: regroup.
+- `apply` fetches once more before it rewrites and looks again after the
+  checks have run: a push or a tag made meanwhile stops the run with nothing
+  changed.
+- A `stop` leaves the branch exactly as it was. Fix the plan and apply once
+  more; after a second stop, report to the user.
+  When a stop needs explaining, read [references/stops.md](references/stops.md),
+  and [references/trailers.md](references/trailers.md) for one on a credit line.
+
+Done when: `apply` exits with 0. After a second stop, or one that only the user can
+settle, the run ends with your report.
+
+### 4. Report, And Push Only If Asked
+
+If the user asked for a push, run `git push` as its own command
+(`git push -u <remote> <branch>` for a branch that is not on the remote yet),
+then report (see Report Format). If they asked only to tidy, report and stop:
+the commits stay local until they say push.
+
+Done when: the result line is sent. After a push that failed, the report says so.
 
 ## Report Format
 
@@ -231,18 +274,9 @@ Tidy Commits: <branch> — result: <tidied | marked | nothing to tidy | stopped>
 
 A stop's line ends `· reason: <the stop message's first sentence>`.
 
-## Related Skills
+## Read More
 
-Where they are installed:
-
-- Use `commit-critic` when the ask is a review of one commit or a staged change, not its grouping.
-- Use `pr-critic` when the ask is a review of a pull request or a whole branch.
-
-## Agent Portability Notes
-
-Needs Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
-Windows that is the bash that comes with Git for Windows. Nothing below is
-needed on a normal run.
+Nothing below is needed on a normal run.
 
 - [references/settings.md](references/settings.md): when a stop names a
   `tidy.*` setting, or the user asks how to adapt the skill. The settings are

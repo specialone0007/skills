@@ -1,4 +1,4 @@
-# Review-round commits from pr-critic and commit-critic
+# Review-round Commits From pr-critic And commit-critic
 
 `pr-critic` (a pull request) and `commit-critic` (one commit) are separate
 skills that review in rounds and commit their fixes. This file applies only
