@@ -2,6 +2,13 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.3] - 2026-12-23
+
+### Changed
+
+- `tidy-commits`: the skill now says what happens to unpushed commits from a `commit-critic` pass: they are folded into the commit they fix, like any other review fix. The script already did this.
+- `tidy-commits`: the skill text has an example line for commits that are recorded as they are, and says which skills to use for a review instead.
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed
@@ -64,6 +71,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.2.3]: https://github.com/specialone0007/skills/releases/tag/v0.2.3
 [0.2.2]: https://github.com/specialone0007/skills/releases/tag/v0.2.2
 [0.2.1]: https://github.com/specialone0007/skills/releases/tag/v0.2.1
 [0.2.0]: https://github.com/specialone0007/skills/releases/tag/v0.2.0
