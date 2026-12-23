@@ -1,6 +1,6 @@
 ---
 name: github-recap
-description: Makes a "my year on GitHub" recap video for the signed-in GitHub account - a 1080x1350 MP4 of about two minutes, with animated cards for contributions, streaks, busiest hours, top repos, languages, pull requests and code review, set to a generated soundtrack. Every number comes from GitHub only, through the gh CLI. Asks five short questions (year, private repo names, repos to leave out, soundtrack, colour theme), shows a sheet of still cards to approve, then renders. Use when the user asks for a GitHub recap, a year-in-review or "wrapped" video of their GitHub activity, or says github-recap. Not for another person's account, for a single repository's stats, or for editing an existing video.
+description: Makes a "my year on GitHub" recap video for the signed-in GitHub account - a 1080x1350 MP4 of about two minutes, with animated cards for contributions, streaks, busiest hours, top repos, languages, pull requests and code review, set to a generated soundtrack. Every number comes from GitHub only, through the gh CLI. Use when the user asks for a GitHub recap, a year-in-review or "wrapped" video of their GitHub activity, or says github-recap. Not for another person's account, for a single repository's stats, or for editing an existing video.
 license: MIT
 ---
 
@@ -8,9 +8,6 @@ license: MIT
 
 Turns one year of the signed-in account's GitHub activity into a short video. The bundled scripts
 do all the work; your part is the questions, the preview loop and reporting.
-
-`SCRIPTS` below means this skill's `scripts` folder. `FOLDER` is `github-recap-<year>` inside the
-current working folder; it holds the answers, the stats, the preview and the videos.
 
 ## Rules
 
@@ -24,17 +21,27 @@ current working folder; it holds the answers, the stats, the preview and the vid
 - Run anything slow (gather, render) in the background and keep the user posted only when a step
   ends or fails.
 
-## Step 1: Check the tools
+## Setup
+
+- `SCRIPTS`: this skill's `scripts` folder.
+- `FOLDER`: `github-recap-<year>` inside the current working folder; it holds the answers, the
+  stats, the preview and the videos.
+- `python` in the commands: `python3` on macOS and Linux.
+
+## Steps
+
+### 1. Check The Tools
 
 ```
 python SCRIPTS/check.py
 ```
 
-(`python3` on macOS and Linux.) It prints JSON. If `ok` is false, show each `missing` item as its
-tool, why it is needed and the `fix` command, then stop. Show any `warnings` in one line each and go
-on. Keep `account` and `time_zone` for the next step.
+It prints JSON. If `ok` is false, show each `missing` item as its tool, why it is needed and the
+`fix` command, then stop. Show any `warnings` in one line each and go on. Keep `account` and `time_zone` for the next step.
 
-## Step 2: Ask
+Done when: `ok` is true. If something is missing, the run ends with the list.
+
+### 2. Ask
 
 Start with one line, not a question: "Recap for **<account>**, times in **<time_zone>**. Say if
 either is wrong." If the user names a different zone, it must be an IANA name such as
@@ -82,7 +89,9 @@ Write `FOLDER/recap.json`:
   release numbers. GitHub's contribution calendar cannot leave a repo out, so the contribution, streak and
   day counts still include them.
 
-## Step 3: Gather the stats
+Done when: `FOLDER/recap.json` holds this run's answer to each of the five questions.
+
+### 3. Gather The Stats
 
 ```
 python SCRIPTS/gather.py FOLDER
@@ -99,7 +108,12 @@ has `notes`, pass each on to the user in one line:
 
 Exit code 1 means `gh` failed; show its message.
 
-## Step 4: Preview and approve
+Done when: the summary is printed, each of its `notes` was passed on, and a name that matched no
+repo is settled. After exit code 1, go on only once the cause is fixed (for an unknown time zone,
+`tz` in `recap.json`) and gather has run again; if it cannot be fixed now, the run ends with the
+message.
+
+### 4. Preview And Approve
 
 ```
 node SCRIPTS/record.mjs preview FOLDER
@@ -118,7 +132,10 @@ Options: Render it (Recommended); Change theme; Change repo names.
 
 No step here fetches from GitHub again; each loop takes seconds.
 
-## Step 5: Render
+Done when: the user chose to render. If they do not want the video, or no preview can be made, the
+run ends here; say where the files are that were written.
+
+### 5. Render
 
 ```
 node SCRIPTS/record.mjs render FOLDER
@@ -128,7 +145,17 @@ Run it in the background; at 60 fps it takes 15 to 40 minutes, depending on the 
 hundred frames. Send one note when it ends. If the user is in a hurry, `render FOLDER 30` halves the
 time with less smooth motion.
 
-## Step 6: Hand over
+Done when: the command exited with 0. If it failed and a gotcha names the fix, apply it and render
+again; otherwise report the error, and the run ends here. A video from an earlier run may still be
+in `FOLDER` then: do not hand that one over.
+
+### 6. Hand Over
+
+Report as in Report Format.
+
+Done when: the report is sent.
+
+## Report Format
 
 Tell the user, with full paths:
 
@@ -140,7 +167,7 @@ Then one line: to change the soundtrack later, set `soundtrack` in `recap.json` 
 `node SCRIPTS/record.mjs music FOLDER`; it takes under a minute and needs no browser. The `work`
 folder can be deleted.
 
-## When something fails
+## Gotchas
 
 - `check.py` says private repos are missing: the fix is `gh auth refresh -s repo,read:org`.
 - `record.mjs` cannot find a browser: set `CHROME_PATH` to Chrome, Chromium or Edge.
