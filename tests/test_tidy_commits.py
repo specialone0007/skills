@@ -30,7 +30,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+# Found by searching upward, so the file also works in a repo that keeps its tests deeper.
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "skills" / "tidy-commits").is_dir())
 TIDY = ROOT / "skills" / "tidy-commits" / "scripts" / "tidy.py"
 GIT = shutil.which("git") or "git"
 
@@ -311,6 +312,23 @@ class InspectTests(Sandbox):
         before = index.read_bytes()
         self.inspect()
         self.assertEqual(index.read_bytes(), before)
+
+    def test_long_lists_of_loose_files_are_cut_at_fifty_and_say_so(self) -> None:
+        self.make_repo()
+        names = [f"f{i:02}.txt" for i in range(52)]
+        self.commit("chore: start the project", {name: "x\n" for name in names})
+        self.git("push", "-q", "origin", "main")
+        self.commit("feat: add a", {"a.txt": "a\n"})
+        for name in names:
+            self.write(name, "edited\n")
+        for i in range(51):
+            self.write(f"loose/{i:02}.txt", "x\n")
+        result = self.inspect()
+        self.assertEqual((len(result["uncommitted"]), len(result["untracked"])), (50, 50))
+        notes = "\n".join(result["notes"])
+        self.assertIn("52 tracked files have uncommitted changes", notes)
+        self.assertIn("uncommitted lists the first 50 of 52 files", notes)
+        self.assertIn("untracked lists the first 50 of 51 untracked files", notes)
 
 
 class RepositoryShapeTests(Sandbox):
@@ -1591,6 +1609,14 @@ class MarkTests(Sandbox):
             self.commit(f"Fix finding {n}", {f"f{n}.txt": "x\n"}, body=f"PR Critic round 1: finding {n}")
         code, result = self.tidy("mark")
         self.assertEqual(code, 0, result)
+
+    def test_commit_critic_rounds_count_toward_the_five(self) -> None:
+        self.pushed_base()
+        for n in range(6):
+            self.commit(f"Fix finding {n}", {f"f{n}.txt": "x\n"}, body=f"Commit Critic round 1: finding {n}")
+        self.assertFalse(self.inspect()["markable"])
+        result = self.assert_stopped(self.tidy("mark"), "mark refuses")
+        self.assertIn("at most 5", result["problems"][0])
 
     def test_refuses_a_commit_that_is_not_on_this_branch(self) -> None:
         base = self.pushed_base()

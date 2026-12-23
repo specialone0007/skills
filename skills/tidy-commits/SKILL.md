@@ -73,8 +73,9 @@ push if the user asked for a push. Everything below is for the rest.
      CI can read, and changes nothing else.
    - Otherwise write `plan.json` at the `plan` path (it is inside `.git`, so it
      can never be committed by accident).
-   - A commit body with a `PR Critic round <k>:` line: read
-     [references/pr-critic.md](references/pr-critic.md) before you decide.
+   - A commit body with a `PR Critic round <k>:` or `Commit Critic round <k>:`
+     line: read [references/pr-critic.md](references/pr-critic.md) before you
+     decide.
 3. **Apply.** `tidy.py apply <plan.json> --check "<cmd>" [--setup "<cmd>"]`, in
    the foreground with your shell tool's longest timeout.
    - `--check` is the repo's own build or typecheck command (package.json
@@ -94,7 +95,7 @@ push if the user asked for a push. Everything below is for the rest.
      more; after a second stop, report to the user.
 4. **Report, and push only if asked.** If the user asked for a push, run
    `git push` as its own command (`git push -u <remote> <branch>` for a branch
-   that is not on the remote yet), then report (see Report format). If they
+   that is not on the remote yet), then report (see Report Format). If they
    asked only to tidy, report and stop: the commits stay local until they say
    push.
 
@@ -203,12 +204,13 @@ Read [references/trailers.md](references/trailers.md) when `coauthors` or
   progress and none is, tell the user the state file path it printed; deleting
   it is theirs to do.
 
-## Report format
+## Report Format
 
 Each chat line starts `**Tidy Commits: <branch>** —` and says one thing:
 
 ```markdown
 **Tidy Commits: feat/export** — 7 commits became 3; same files, byte for byte; `npm run build` passed on each new commit.
+**Tidy Commits: feat/export** — the 2 commits already pass, so they were marked as they are.
 **Tidy Commits: feat/export** — stopped: some unpushed commits here also belong to other local branches: feat/export-old.
 ```
 
@@ -229,10 +231,18 @@ Tidy Commits: <branch> — result: <tidied | marked | nothing to tidy | stopped>
 
 A stop's line ends `· reason: <the stop message's first sentence>`.
 
-## When to read more
+## Related Skills
 
-Needs Python 3.9 or newer, git 2.36 or newer, and bash for the checks. Nothing
-below is needed on a normal run.
+Where they are installed:
+
+- Use `commit-critic` when the ask is a review of one commit or a staged change, not its grouping.
+- Use `pr-critic` when the ask is a review of a pull request or a whole branch.
+
+## Agent Portability Notes
+
+Needs Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
+Windows that is the bash that comes with Git for Windows. Nothing below is
+needed on a normal run.
 
 - [references/settings.md](references/settings.md): when a stop names a
   `tidy.*` setting, or the user asks how to adapt the skill. The settings are
