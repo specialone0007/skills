@@ -227,7 +227,7 @@ def commands(path: ET.Element) -> list[tuple[str, list[tuple[float, float]]]]:
     for letter, rest in re.findall(r"([A-Za-z])([^A-Za-z]*)", path.get("d", "")):
         n = [float(v) for v in re.findall(r"-?(?:\d+\.?\d*|\.\d+)", rest)]
         if letter in "HV":
-            letter, points = "L", [(n[0], at[1]) if letter == "H" else (at[0], n[0])]
+            letter, points = "L", [(v, at[1]) if letter == "H" else (at[0], v) for v in n]
         elif letter in "MLCQZ":
             points = list(zip(n[::2], n[1::2]))
         else:
