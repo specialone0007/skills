@@ -18,7 +18,7 @@ It needs Python 3.9 or newer and git 2.36 or newer, and works with no setup.
 <p align="center">
   <picture>
     <source media="(max-width: 640px)" srcset="../../.github/assets/git-and-pull-requests-narrow.svg">
-    <img src="../../.github/assets/git-and-pull-requests-wide.svg" width="100%" alt="Where each skill works, from code to merge: code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge.">
+    <img src="../../.github/assets/git-and-pull-requests-wide.svg" width="100%" alt="Where each skill works, from code to merge: code, commit, tidy-commits, push, pull request, pr-critic, merge.">
   </picture>
 </p>
 
