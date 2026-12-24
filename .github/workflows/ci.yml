@@ -91,13 +91,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     # The scripts handle paths, line endings and processes, which differ per system,
-    # so every system is tested. Python 3.9 is the oldest version the skills support.
+    # so every system is tested. Python 3.9 is the oldest version any skill supports.
     strategy:
       fail-fast: false
       matrix:
         include:
           # Python 3.9 has no build for the newest Ubuntu runner, so it runs on 24.04.
           - { os: ubuntu-24.04, python: "3.9" }
+          # The oldest version pr-critic runs on; its tests are skipped on 3.9.
+          - { os: ubuntu-latest, python: "3.11" }
           - { os: ubuntu-latest, python: "3.13" }
           - { os: ubuntu-latest, python: "3.14" }
           - { os: windows-latest, python: "3.9" }
