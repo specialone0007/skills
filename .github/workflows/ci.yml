@@ -11,9 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # On main every run finishes: the next merge may be documents only, which skips the tests.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push to a pull request replaces its older run. On main every run has a group of its own and
+  # finishes: the next merge may be documents only, which skips the tests.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   validate:
