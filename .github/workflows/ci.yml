@@ -12,14 +12,18 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main every run finishes: the next merge may be documents only, which skips the tests.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
     name: Validate with the Claude Code CLI
     runs-on: ubuntu-latest
     steps:
+      # With the tags: a skill that changed since the last release needs a new version.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v6
         with:
@@ -51,8 +55,40 @@ jobs:
       - name: Check the layout of every skill
         run: python3 tools/check_skills.py
 
+      # Each skill's README block, picture, page, tests and version.
+      - name: Check that every skill is presented the same way
+        # What main was before: a pull request is checked out as its merge, so there it is HEAD^1.
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: python3 tools/check_repo.py ${BASE:+--base "$BASE"}
+
+  # Documents and pictures cannot break a script, and the tests take half an hour.
+  changes:
+    name: See what changed
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.look.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # A push of several commits has a base that is not fetched here. Then the tests run.
+      - id: look
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          tests=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && files=$(git diff --name-only --no-renames "$BASE" HEAD); then
+            printf '%s\n' "$files"
+            if ! printf '%s\n' "$files" | grep -qvE '^(docs/.*\.md|\.github/assets/.*|[^/]+\.md|tests/[^/]+/tasks\.md)$'; then tests=false; fi
+          fi
+          echo "tests=$tests" | tee -a "$GITHUB_OUTPUT"
+
   tests:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
     # The scripts handle paths, line endings and processes, which differ per system,
     # so every system is tested. Python 3.9 is the oldest version the skills support.
     strategy:
@@ -82,6 +118,8 @@ jobs:
 
   oldest-git:
     name: Tests (oldest supported git, 2.36)
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
     # The other jobs run whatever git the runner ships, which is always a recent one.
     # The skill says it needs git 2.36 or newer, so one job runs the suite on exactly that.
     runs-on: ubuntu-24.04
