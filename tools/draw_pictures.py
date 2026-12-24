@@ -273,7 +273,8 @@ def set_texts(texts: list[tuple]) -> dict[tuple, Outline]:
     html = (f'<!DOCTYPE html><meta charset="utf-8"><link rel="stylesheet" href="{FONTS}"><style>'
             "@page{size:3200px 100px;margin:0}body{margin:0}svg{display:block;break-after:page}"
             f"svg:last-child{{break-after:auto}}</style>{pages}")
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+    folder = tempfile.mkdtemp()
+    try:
         source, target = Path(folder, "texts.html"), Path(folder, "texts.pdf")
         source.write_text(html, encoding="utf-8")
         subprocess.run([browser(), "--headless=new", "--disable-gpu", f"--user-data-dir={Path(folder, 'profile')}",
@@ -285,6 +286,8 @@ def set_texts(texts: list[tuple]) -> dict[tuple, Outline]:
             if not any("ChakraPetch" in font[3] for page in document for font in page.get_fonts()):
                 sys.exit("The fonts did not load. Check the connection to fonts.googleapis.com.")
             return {text: outline(page.get_svg_image(text_as_path=True)) for text, page in zip(texts, document)}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)  # the browser can still hold a file of its profile
 
 
 # The pictures
@@ -480,7 +483,7 @@ def main() -> None:
     outlines = set_texts(sorted(texts))
     for name, picture in drawn.items():
         file = ASSETS / f"{name}.svg"
-        file.write_text(picture.svg(outlines), encoding="utf-8", newline="\n")
+        file.write_bytes(picture.svg(outlines).encode("utf-8"))  # the same line endings on every system
         print(f"{file.name}  {file.stat().st_size / 1024:.0f} KB")
 
 
