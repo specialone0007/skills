@@ -327,9 +327,11 @@ read about it sits next to that, in the same places for every skill:
 | `.claude-plugin/plugin.json` | The same new version. Without it, people who installed the plugin never get the skill |
 | GitHub, after the merge | The owner publishes the release `v<version>` |
 
-`python tools/check_repo.py --base origin/main` checks all of these but the last, and that
-links between the README and the documents work. CI runs it, so a pull request with a piece
-missing fails.
+`python tools/check_repo.py --base origin/main` checks that every piece but the last is
+there and has the form above, and that links between the README and the documents work. CI runs
+it, so a pull request with a piece missing fails. It cannot judge what is written: the number of
+sentences in the section, what the page and the tasks say, and whether the picture is right. Read
+those yourself.
 
 **Titles.** The title of the section and the page is the folder's name in words:
 `pr-critic` is "PR Critic". Spell out "and", and leave out `/` and `&`. In a category's name "and"

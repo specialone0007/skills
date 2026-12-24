@@ -229,6 +229,12 @@ class RepoCheckTests(unittest.TestCase):
             self.write("README.md", README.replace(ROW, row))
             self.assertIn("does not have the form | [Category](#category)", "\n".join(repo.check(self.root)))
 
+    def test_the_row_stays_one_line(self):
+        self.write("README.md", README.replace("Makes a thing |", "x" * 55 + " |"))
+        self.assertEqual(repo.check(self.root), [])
+        self.write("README.md", README.replace("Makes a thing |", "x" * 56 + " |"))
+        self.one_error("my-skill: the last column of the table has 56 characters")
+
     def test_an_empty_line_in_the_table_is_an_error(self):
         self.write("README.md", README.replace(ROW, "\n" + ROW))
         self.assertIn("a row stands below the end of the table", "\n".join(repo.check(self.root)))
@@ -286,6 +292,32 @@ class RepoCheckTests(unittest.TestCase):
         self.write(".claude-plugin/plugin.json", '{"version": "0.2.0"}')
         self.assertEqual(repo.check(self.root, "HEAD"), [])
         self.assertIn("there is no such commit here", "\n".join(repo.check(self.root, "gone")))
+
+    def test_a_branch_behind_main_answers_for_its_own_changes(self):
+        self.git("init", "-q", "-b", "main")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "start")
+        self.git("checkout", "-q", "-b", "mine")
+        self.git("checkout", "-q", "main")
+        self.write("skills/my-skill/SKILL.md", "---\nname: my-skill\n---\nChanged on main.\n")
+        self.git("commit", "-q", "-a", "-m", "another merge")
+        self.git("checkout", "-q", "mine")
+        self.write("docs/note.md", "# Note\n")
+        self.assertEqual(repo.check(self.root, "main"), [])
+        self.write("skills/my-skill/SKILL.md", "---\nname: my-skill\n---\nChanged here.\n")
+        self.assertIn("my-skill changed, and version 0.1.0 is on the main branch already",
+                      "\n".join(repo.check(self.root, "main")))
+
+    def test_a_file_that_git_does_not_know_yet_is_a_change(self):
+        self.write(".gitignore", "*.log\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "start")
+        self.git("tag", "v0.1.0")
+        self.write("skills/my-skill/run.log", "ignored\n")
+        self.assertEqual(repo.check(self.root, "HEAD"), [])
+        self.write("skills/my-skill/references/new.md", "# New\n")
+        self.one_error("my-skill changed since version 0.1.0 was released")
 
     def test_a_merge_can_wait_for_its_release(self):
         """my-skill 0.2.0 is merged and not released yet when the next skill comes with 0.3.0."""

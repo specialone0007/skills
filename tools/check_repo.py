@@ -3,7 +3,7 @@
     python tools/check_repo.py [repository folder] [--base <commit>]
 
 What a skill needs is listed in docs/skill-structure.md, "Adding A Skill To This Repository".
-With --base, a skill that differs from that commit needs a version the commit does not have.
+With --base, a skill that this branch changed needs a version the commit does not have.
 Prints one line per problem. Exit 0 means none, 1 means some.
 """
 from __future__ import annotations
@@ -20,10 +20,12 @@ from pathlib import Path
 BLOCK_CHARS = 1_000
 # Skills of one category whose blocks may stand open in the README. More are folded away.
 CATEGORY_BLOCKS = 5
+# The last column of the README table, so that each row stays one line.
+ROW_CHARS = 55
 # docs/skill-structure.md, "When One Plugin Is Too Big"
 PLUGIN_SKILLS = 12
 # Tests of this folder's own scripts. Every other test_*.py belongs to a skill or to a folder in plugins/.
-TOOL_TESTS = ("test_repo_check.py", "test_skill_tools.py")
+TOOL_TESTS = ("test_draw_pictures.py", "test_repo_check.py", "test_skill_tools.py")
 # Where someone would look for a skill first. One shows in the README once it has a skill.
 CATEGORIES = [
     "Git and Pull Requests",
@@ -144,9 +146,13 @@ def git(root: Path, *args: str) -> str | None:
 
 
 def changed_since(root: Path, commit: str) -> list[str] | None:
-    """The skills that differ from this commit. None when the commit is not there."""
+    """The skills that differ from this commit, with files that are not added to Git yet.
+    None when the commit is not there."""
     paths = git(root, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", commit, "--", "skills")
-    return None if paths is None else sorted({path.split("/")[1] for path in paths.split("\0") if path})
+    if paths is None:
+        return None
+    paths += git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", "skills") or ""
+    return sorted({path.split("/")[1] for path in paths.split("\0") if path})
 
 
 def number(version: str) -> list[int]:
@@ -179,7 +185,9 @@ def check_version(root: Path, base: str | None) -> list[str]:
                            for name in changed if f"`{name}`" not in since]
                 break
     if base:
-        changed, log = changed_since(root, base), git(root, "show", f"{base}:CHANGELOG.md")
+        # Only what this branch changed: the main branch can have newer skills than the branch started from.
+        start = (git(root, "merge-base", "--end-of-options", base, "HEAD") or base).strip()
+        changed, log = changed_since(root, start), git(root, "show", f"{base}:CHANGELOG.md")
         if changed is None:
             errors.append(f"--base {base}: there is no such commit here")
         elif not errors and changed and log and re.search(r"(?m)^## \[%s\]" % re.escape(newest), log):
@@ -254,6 +262,10 @@ def table_rows(readme: str) -> tuple[list[tuple[str, ...]], list[str]]:
         match = ROW.fullmatch(line)
         if match and line.count("|") == 4:
             rows.append(match.groups())
+            size = len(line.split("|")[3].strip())
+            if size > ROW_CHARS:
+                errors.append(f"README.md: {match[3]}: the last column of the table has {size} characters, "
+                              f"at most {ROW_CHARS} are allowed")
         else:
             errors.append(f"README.md: the row {line[:70]!r} does not have the form {ROW_FORM}")
     if any(re.match(r"\s*\|.*\]\(docs/skills/", line) for line in lines[end:]):
