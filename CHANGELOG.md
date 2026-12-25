@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- `pr-critic`: the "Look Here" line of the comment no longer has a capital letter in the middle of its sentence, as in "because The description".
+
 ## [0.4.0] - 2026-12-25
 
 ### Removed

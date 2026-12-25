@@ -413,6 +413,16 @@ def capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+# words that have a capital only because they start a sentence: a name, `CI` or `I` keeps its own
+OPENERS = frozenset("A All An Any Both Each Every For If In It Its Most No Nobody None Nothing On Once One Only Some That The Their There These They This Those When With Without".split())
+
+
+def carried_on(text: str) -> str:
+    """A sentence that goes on after other words: its first word loses the capital."""
+    first = re.match(r"[A-Za-z]+(?![\w.-])", text)
+    return text[:1].lower() + text[1:] if first and first[0] in OPENERS else text
+
+
 def fix_words(n: int, of: int) -> str:
     if of == 1:
         return "Fixed" if n else "Not fixed"
@@ -699,7 +709,7 @@ def view(s: dict, push: str = "") -> dict:
         rows.append(("Conflict", mark("fail", f"This {s['what']} cannot be merged into <code>{escape(s['base'])}</code> yet")))
     look = (s.get("last") or {}).get("look_here")
     if over and look:
-        rows.append(("Look Here", f"{rich(look['what'])}, because {rich(look['why'])}"))
+        rows.append(("Look Here", f"{rich(look['what'])}, because {rich(carried_on(look['why'].strip()))}"))
     v["rows"] = rows + [("Next Step", do)]
     if over:
         v["pushed"] = "Once, at the end" if s["pushed"] else "Nothing" if s["mode"] != "review only" else ""

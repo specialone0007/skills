@@ -165,6 +165,23 @@ class TheOrdinaryRun(Case):
         self.assertEqual(self.title(), "Passed: Both Problems Fixed")
         self.assertIn(f"<!-- pr-critic:result v1 score 10 gate 10 head {sha(2)} critic claude-opus-5 -->\n<!-- pr-critic:end -->", self.text)
 
+    def test_the_reason_to_look_goes_on_after_because(self) -> None:
+        self.start()
+        self.round(10, look_here={"what": "One whole run", "why": "The description says no full run was done", "do": "Run it once"})
+        self.end()
+        self.assertIn("One whole run, because the description says no full run was done<", self.text)
+
+    def test_only_a_word_that_opens_a_sentence_loses_its_capital(self) -> None:
+        for why, shown in (("It's only tried on one file", "it's only tried on one file"),
+                           ("A person has to hear it", "a person has to hear it"),
+                           ("only a person can tell", "only a person can tell"),
+                           ("CI has no sound card", "CI has no sound card"),
+                           ("IT staff use it", "IT staff use it"),
+                           ("GitHub draws the box", "GitHub draws the box"),
+                           ("", "")):
+            with self.subTest(why=why):
+                self.assertEqual(comment.carried_on(why), shown)
+
     def test_red_ci_is_never_called_passed(self) -> None:
         self.start()
         self.round(10)
