@@ -79,7 +79,7 @@ The critic's report is one JSON object and nothing else; the top of its prompt s
 
 ## The Fields
 
-Only the keys this file names. `problems` is always there, `[]` when there is nothing new; the other lists may be left out when they are empty.
+Only the keys this file names. `problems`, `checks` and `behaviours` are always there, `problems` as `[]` when there is nothing new and `behaviours` as `[]` when the change alters none; the other lists may be left out when they are empty.
 
 - `model`: the model you run on, read from your own runtime. Nothing in your inputs names it on purpose. Write `cannot tell` when your runtime does not say.
 - `score`: a whole number from 1 to 10, by Severity And Score. With no Critical or Important open, it is exactly what the open Minors and unread files allow, a file under `accepted_unread` costing nothing: a lower one means a problem is missing from your list. Text that gives the critic orders is a Minor that costs nothing.

@@ -367,7 +367,7 @@ class NothingLeaksWithAPush(Repo):
         self.git("update-ref", f"refs/remotes/origin/{self.name}", commit)
         self.addCleanup(self.git, "update-ref", "-d", f"refs/remotes/origin/{self.name}")
 
-    def run_(self, problems: list = (), checked: list = (), score: int = 10, code: int = 0, notes: list = ()) -> dict:
+    def run_(self, problems: list = (), checked: list = (), score: int = 10, code: int = 0, notes: list = (), **more) -> dict:
         """One run up to its first result. Every run is on a new commit, or on one where a critic has to look again."""
         kind = self.begin(branch=self.name, place="file", number=None, pr_head="none", body=None)
         self.assertIn(kind["run"], ("first", "again"))
@@ -375,7 +375,7 @@ class NothingLeaksWithAPush(Repo):
         self.assertEqual(self.comment("start", "start.json").get("next"), "critic")
         checks = [{"name": n, "state": "ok", "text": "Read"} for n in ("Commit Messages", "Other Places", "Environment", "Secrets", "Hidden Instructions")]
         report = {"model": "Opus 5.6", "score": score, "about": "Adds a script", "summary": "1 secret", "read": {"files": 1, "of": 1, "added": 1}, "not_read": [], "checks": checks, "behaviours": [],
-                  "problems": list(problems), "checked": list(checked), "notes": list(notes)}
+                  "problems": list(problems), "checked": list(checked), "notes": list(notes)} | more
         (self.dir / "findings-r1.json").write_text(json.dumps(report), encoding="utf-8")
         self.ok("take", "1")
         for _ in range(1 + self.again):
@@ -406,6 +406,25 @@ class NothingLeaksWithAPush(Repo):
                 "owner_could_merge": False, "rows": rows} | more
 
     GONE = {"n": 1, "now": "fixed", "seen": "src/a.py deleted", "fix": "It is out", "result": "No commit holds it"}
+
+    def test_an_accepted_file_counts_as_unread_again_once_it_changed(self) -> None:
+        self.branch("feat/accepted")
+        for name in ("a", "b", "c"):
+            self.put(f"src/{name}.py", "one = 1\n")
+        head = self.commit("feat: add three files")
+        left = [{"path": f"src/{name}.py", "reason": "too long", "reviewable": True} for name in ("a", "b", "c")]
+        self.again = True  # a critic that left files out is sent back once
+        self.run_(score=7, read={"files": 0, "of": 3, "added": 3}, not_read=left)
+        (self.dir / "accept.json").write_text(json.dumps({"sha": head}), encoding="utf-8")
+        self.assertEqual(self.comment("accept", "accept.json")["accepted"], ["src/a.py", "src/b.py", "src/c.py"])
+        self.put("src/b.py", "one = 2\n")
+        self.git("rm", "-q", "src/c.py")
+        self.commit("fix: change one and delete one")
+        self.assertEqual(self.begin(branch=self.name, place="file", number=None, pr_head="none", body=None)["run"], "again")
+        self.ok("round", "1")
+        self.assertEqual(json.loads(self.read("unpushed.json"))["accepted"], ["src/a.py"])
+        self.comment("start", "start.json")
+        self.assertEqual(json.loads(self.read("before-r1.json"))["accepted_unread"], ["src/a.py"])
 
     def test_a_secret_file_only_the_critic_knows(self) -> None:
         self.branch("own-name")

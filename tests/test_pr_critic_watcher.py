@@ -16,9 +16,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+if sys.version_info < (3, 11):
+    raise unittest.SkipTest("PR Critic needs Python 3.11")
 
 REPO = Path(__file__).resolve().parent.parent
 WATCHER = REPO / "skills" / "pr-critic" / "references" / "watcher.md"

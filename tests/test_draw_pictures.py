@@ -51,6 +51,10 @@ class CommandsTests(unittest.TestCase):
     def test_a_letter_can_stand_for_several_commands(self):
         self.assertEqual(commands("M0 0 1 1L2 2 3 3"), [
             ("M", [(0, 0)]), ("L", [(1, 1)]), ("L", [(2, 2)]), ("L", [(3, 3)])])
+        self.assertEqual(commands("M0 5H1 2"), [("M", [(0, 5)]), ("L", [(1, 5)]), ("L", [(2, 5)])])
+        self.assertEqual(commands("M5 0V3 4"), [("M", [(5, 0)]), ("L", [(5, 3)]), ("L", [(5, 4)])])
+        self.assertEqual(commands("M0 0H1 2V3 4"), [
+            ("M", [(0, 0)]), ("L", [(1, 0)]), ("L", [(2, 0)]), ("L", [(2, 3)]), ("L", [(2, 4)])])
 
     def test_a_curve_stays_unless_a_simpler_one_is_the_same(self):
         # Q 3 6 6 0 from 0 0, written with two points: each stands two thirds of the way to 3 6.

@@ -24,8 +24,10 @@ sys.path.insert(0, str(SKILL / "scripts"))
 
 import comment  # noqa: E402
 import inputs  # noqa: E402
+import layout  # noqa: E402
 import prepare  # noqa: E402
 
+PICTURES = SKILL.parent.parent / "assets" / "pr-critic"
 RESULT = re.compile(r"^<!-- pr-critic:result v1 score \d+ gate \d+ head [0-9a-f]{40} critic \S+ -->$", re.M)
 
 
@@ -65,6 +67,13 @@ def behaviour(what: str = "The third failure is passed on", **more) -> dict:
     return {"what": what, "path": "src/upload/retry.ts", "lines": "61"} | more
 
 
+def pictures(text: str) -> set[str]:
+    """The files in assets/pr-critic that a comment shows, for a light and a dark page."""
+    found = set(re.findall(r'(?:src|srcset)="([^"]*)"', text))
+    assert all(x.startswith(layout.IMAGES + "/") for x in found), found
+    return {x.rsplit("/", 1)[1] for x in found}
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
@@ -90,6 +99,7 @@ class Case(unittest.TestCase):
             self.assertLess(len(self.text), 65536)
             self.assertEqual([line for line in self.text.splitlines() if any(m.search(line) for m in comment.MASK)], [])
             self.assertEqual(len(RESULT.findall(self.text)), self.text.count("pr-critic:result"))
+            self.assertEqual([name for name in pictures(self.text) if not (PICTURES / name).is_file()], [])
         return out
 
     def refused(self, action: str, data: dict | None = None, name: str = "in.json") -> dict:
@@ -124,6 +134,14 @@ class Case(unittest.TestCase):
 
     def problem(self, n: int) -> dict:
         return next(p for p in json.loads((self.dir / "state.json").read_text(encoding="utf-8"))["problems"] if p["n"] == n)
+
+
+class ThePictures(unittest.TestCase):
+    def test_every_picture_the_comment_can_show_has_a_file_and_no_file_is_left_over(self) -> None:
+        shown = [layout.dot(level) for level in ("critical", "important", "minor", "note")] + [layout.icon(kind) for kind in layout.ALT]
+        shown += [layout.ring(score, kind) for score in range(1, 11) for kind in layout.RING] + [layout.ring(None, "run")]
+        shown += [layout.small_ring(score, passed) for score in range(1, 11) for passed in (False, True)]
+        self.assertEqual(pictures("".join(shown)), {x.name for x in PICTURES.iterdir()})
 
 
 class TheOrdinaryRun(Case):
