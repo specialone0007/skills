@@ -1,10 +1,9 @@
-# Review-round Commits From pr-critic And commit-critic
+# Review-round Commits From pr-critic
 
-`pr-critic` (a pull request) and `commit-critic` (one commit) are separate
-skills that review in rounds and commit their fixes. This file applies only
-where one of them is in use. The round commits of `pr-critic` carry a body line
-`PR Critic round <k>:`, and its PR comment cites them by SHA, so they keep
-their SHAs.
+`pr-critic` is a separate skill that reviews a pull request in rounds and
+commits its fixes. This file applies only where it is in use. Its round commits
+carry a body line `PR Critic round <k>:`, and its PR comment cites them by SHA,
+so they keep their SHAs.
 
 - pr-critic's own push (`git push <remote> <sha>:<branch>` at its end) pushes
   the exact commit it checked. Run `tidy.py mark <sha>` and push again; never
@@ -12,8 +11,7 @@ their SHAs.
   a round commit. If `mark` refuses, stop and ask the user.
 - Round commits from a pass that ran before the branch was ever pushed are
   folded like any other commits.
-- Commits from `commit-critic` carry a body line `Commit Critic round <k>:`.
-  Nothing cites them, so they are folded too, and `mark` counts them like any
-  other commit.
+- Review-fix commits without that line, from any other review, are folded too,
+  and `mark` counts them like any other commit.
 - Before starting pr-critic on a branch with unpushed commits of your own, run
   this skill first, so its push carries only its own commits.

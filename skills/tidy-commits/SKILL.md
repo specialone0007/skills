@@ -11,10 +11,8 @@ would publish become as few logical commits as the change has separate reasons.
 You decide the grouping and the messages. `scripts/tidy.py` does every Git step, so
 nothing is rebuilt by hand.
 
-Related skills, where they are installed:
-
-- Use `commit-critic` when the ask is a review of one commit or a staged change, not its grouping.
-- Use `pr-critic` when the ask is a review of a pull request or a whole branch.
+Related, where it is installed: use `pr-critic` when the ask is a review of a pull request
+or a whole branch, not its grouping.
 
 Needs: Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
 Windows that is the bash that comes with Git for Windows.
@@ -117,9 +115,8 @@ can settle, the run ends with your report, which asks them.
   changes nothing else.
 - Otherwise write `plan.json` at the `plan` path (it is inside `.git`, so it
   can never be committed by accident).
-- A commit body with a `PR Critic round <k>:` or `Commit Critic round <k>:`
-  line: read [references/pr-critic.md](references/pr-critic.md) before you
-  decide.
+- A commit body with a `PR Critic round <k>:` line: read
+  [references/pr-critic.md](references/pr-critic.md) before you decide.
 
 #### plan.json
 
