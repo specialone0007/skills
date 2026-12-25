@@ -2,7 +2,7 @@
 
     python tools/check_repo.py [repository folder] [--base <commit>]
 
-What a skill needs is listed in docs/skill-structure.md, "Adding A Skill To This Repository".
+What a skill needs is listed in docs/adding-a-skill.md.
 With --base, a skill that this branch changed needs a version the commit does not have.
 Prints one line per problem. Exit 0 means none, 1 means some.
 """
@@ -22,7 +22,7 @@ BLOCK_CHARS = 1_000
 CATEGORY_BLOCKS = 5
 # The last column of the README table, so that each row stays one line.
 ROW_CHARS = 55
-# docs/skill-structure.md, "When One Plugin Is Too Big"
+# docs/adding-a-skill.md, "When One Plugin Is Too Big"
 PLUGIN_SKILLS = 12
 # Tests of this folder's own scripts. Every other test_*.py belongs to a skill or to a folder in plugins/.
 TOOL_TESTS = ("test_draw_pictures.py", "test_repo_check.py", "test_skill_tools.py")
@@ -243,7 +243,7 @@ def check_plugins(root: Path, names: list[str], categories: dict[str, list[str]]
                for place, version in versions.items() if version != newest]
     errors += [f"{plugin} has {count} skills, at most {PLUGIN_SKILLS} are allowed: split "
                f"{'the category in two' if plugin in categories else 'it'}, "
-               'as docs/skill-structure.md says under "When One Plugin Is Too Big"'
+               'as docs/adding-a-skill.md says under "When One Plugin Is Too Big"'
                for plugin, count in counts.items() if count > PLUGIN_SKILLS]
     if newest and not re.search(r"(?m)^\[%s\]: \S+/v%s$" % ((re.escape(newest),) * 2), read(root / "CHANGELOG.md")):
         errors.append(f"CHANGELOG.md: the list of links at the end lacks [{newest}]")
