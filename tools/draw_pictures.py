@@ -18,7 +18,6 @@ a section shows only its tails, and the title of a category an icon and a side b
 from __future__ import annotations
 
 import math
-import random
 import sys
 from pathlib import Path
 
@@ -275,64 +274,6 @@ def pr_critic() -> tuple[Picture, Picture]:
     return wide, narrow
 
 
-def example_weeks(count: int) -> list[list[int]]:
-    """Busier towards the end."""
-    pick = random.Random(7)
-    return [[min(4, round(pick.choice([0, 1, 1, 2, 2, 3, 4]) * (.5 + week / 18))) for _ in range(7)] for week in range(count)]
-
-
-def github_recap() -> tuple[Picture, Picture]:
-    title = "github-recap: how it works"
-    desc = ("Three steps lead to the video: you answer five questions, the stats are read from GitHub, and every "
-            "card is shown as a still to check. Then a two-minute 1080x1350 video with its own soundtrack is rendered.")
-    steps = [("Five questions", "year, repos, privacy,", "music and theme"),
-             ("Stats from GitHub", "read through gh,", "private repos too"),
-             ("Preview sheet", "every card as a still,", "for you to check first")]
-
-    wide = Picture(900, 296, title, desc, inset=18)
-    wide.text(36, 47, "You:", 19, weight=700, font=TITLE)
-    wide.text(82, 47, "answer five questions, check the stills", 17, LIGHT_GREY)
-    wide.text(696, 47, "You get:", 19, weight=700, font=TITLE)
-    wide.text(776, 47, "a video", 17, LIGHT_GREY)
-    for i, (name, first, second) in enumerate(steps):
-        x = 36 + 220 * i
-        wide.step(x, 68, 190, 164)
-        wide.text(x + 18, 106, f"0{i + 1}", 20, weight=700, font=CODE)
-        wide.text(x + 18, 147, name, 18, weight=700, font=TITLE)
-        wide.text(x + 18, 176, first, 16, LIGHT_GREY)
-        wide.text(x + 18, 198, second, 16, LIGHT_GREY)
-        wide.arrow(x + 194, 150, x + 216, 150)
-    wide.main(696, 68, 168, 164)
-    wide.text(717, 95, "2026 on GitHub", 16, weight=500)
-    wide.text(716, 127, "11,654", 30, weight=700, font=TITLE)
-    wide.text(717, 149, "contributions", 16, weight=500)
-    wide.shape("M717 160h131v59h-131Z", PAGE)
-    wide.heat_map(719.3, 162.3, 8, example_weeks(16))
-    wide.text(36, 266, "Every number comes from GitHub. The video renders in 15 to 40 minutes.", 16, LIGHT_GREY)
-    wide.text(864, 266, "2 min, 1080x1350, soundtrack", 16, LIGHT_GREY, align="end")
-
-    narrow = Picture(376, 634, title, desc, inset=18)
-    narrow.text(24, 47, "You:", 19, weight=700, font=TITLE)
-    narrow.text(70, 47, "answer, check, then post", 17, LIGHT_GREY)
-    for i, (name, first, second) in enumerate(steps):
-        y = 68 + 120 * i
-        narrow.step(24, y, 328, 92)
-        narrow.text(42, y + 35, f"0{i + 1}", 22, weight=700, font=CODE)
-        narrow.text(90, y + 33, name, 19, weight=700, font=TITLE)
-        narrow.text(90, y + 57, first, 16.5, LIGHT_GREY)
-        narrow.text(90, y + 78, second, 16.5, LIGHT_GREY)
-        narrow.arrow(188, y + 95, 188, y + 117)
-    narrow.main(24, 428, 328, 112)
-    narrow.text(48, 459, "2026 on GitHub", 16, weight=500)
-    narrow.text(47, 497, "11,654", 36, weight=700, font=TITLE)
-    narrow.text(48, 522, "contributions", 16, weight=500)
-    narrow.shape("M196 445h136v78h-136Z", PAGE)
-    narrow.heat_map(200, 449.5, 10, example_weeks(13))
-    narrow.text(24, 576, "2 min, 1080x1350, soundtrack", 16, LIGHT_GREY)
-    narrow.text(24, 602, "Every number on screen comes from GitHub.", 16, LIGHT_GREY)
-    return wide, narrow
-
-
 # The icons of the README's cards and titles
 
 def tidy_icon(p: Picture, x: float, y: float) -> None:
@@ -348,22 +289,11 @@ def critic_icon(p: Picture, x: float, y: float) -> None:
     p.line(f"M{x + 16} {y + 17}L{x + 24} {y + 25}L{x + 39} {y + 10}", PAGE, 5)
 
 
-def recap_icon(p: Picture, x: float, y: float) -> None:
-    p.shape(f"M{x} {y}H{x + 48}L{x + 58} {y + 10}V{y + 44}H{x + 10}L{x} {y + 34}Z", SOFT_WHITE)
-    for i, top in enumerate((24, 17, 10)):
-        p.shape(f"M{x + 13 + 12 * i} {y + top}h8V{y + 35}h-8Z", PAGE)
-
-
 def git_icon(p: Picture, x: float, y: float) -> None:
     p.line(f"M{x + 9} {y + 8}V{y + 40}", CYAN)
     p.line(f"M{x + 9} {y + 34}L{x + 17} {y + 26}H{x + 34}L{x + 42} {y + 18}V{y + 8}", CYAN)
     for right, down in ((9, 6), (9, 40), (42, 6)):
         p.diamond(x + right, y + down, CYAN, r=9)
-
-
-def video_icon(p: Picture, x: float, y: float) -> None:
-    p.shape(f"M{x} {y}H{x + 48}L{x + 58} {y + 10}V{y + 44}H{x + 10}L{x} {y + 34}Z", SOFT_WHITE)
-    p.shape(f"M{x + 22} {y + 10}L{x + 41} {y + 22}L{x + 22} {y + 34}Z", PAGE)
 
 
 # Each skill's title, its picture, and what stands on its card.
@@ -372,11 +302,8 @@ SKILLS = {
                      "Many commits into a few"),
     "pr-critic": ("PR Critic", pr_critic, critic_icon, "Reviews a pull request, gets", "it fixed and scores it",
                   "Reviews, fixes and scores a PR"),
-    "github-recap": ("GitHub Recap", github_recap, recap_icon, "Makes a short video of", "your year on GitHub",
-                     "Your GitHub year as a video"),
 }
 SECTIONS = {"install": ("Install",), "git-and-pull-requests": ("Git and Pull Requests", git_icon, (49, 46), CYAN),
-            "videos-and-posts": ("Videos and Posts", video_icon, (58, 44), SOFT_WHITE),
             "how-the-skills-are-built": ("How the Skills Are Built",)}
 BUTTONS = {"skill-structure": ("Skill Structure", 166), "about-the-installer": ("About the Installer", 201),
            "open-an-issue": ("Open an Issue", 166), "changelog": ("Changelog", 139), "linkedin": ("LinkedIn", 125)}
