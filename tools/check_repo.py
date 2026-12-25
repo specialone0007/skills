@@ -23,7 +23,7 @@ CATEGORY_BLOCKS = 5
 # docs/adding-a-skill.md, "When One Plugin Is Too Big"
 PLUGIN_SKILLS = 12
 # Tests of this folder's own scripts. Every other test_*.py belongs to a skill or to a folder in plugins/.
-TOOL_TESTS = ("test_draw_pictures.py", "test_repo_check.py", "test_skill_tools.py")
+TOOL_TESTS = ("test_kit.py", "test_repo_check.py", "test_skill_tools.py")
 # Where someone would look for a skill first. One shows in the README once it has a skill.
 CATEGORIES = [
     "Git and Pull Requests",

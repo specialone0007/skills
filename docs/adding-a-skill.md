@@ -52,8 +52,8 @@ in this repository skills share no files: copy the file into each skill that nee
 **Pictures.** Add a function to `tools/draw_pictures.py`, next to the one for `tidy-commits`, and an
 entry in `SKILLS` with the title, an icon and the words for the card. Then run the script: it draws the
 picture, the panel and the card, each for a wide page (900) and for phones (376). A new category also gets
-an entry in `SECTIONS`, and a new link one in `BUTTONS`. The colours and the rules stand at the top of the
-script, and the design is the same on a light and a dark page. The layout of the picture is the
+an entry in `SECTIONS`, and a new link one in `BUTTONS`. The colours, the rules and the shapes stand in
+`tools/kit.py`, which stops when a text does not fit. The design is the same on a light and a dark page. The layout of the picture is the
 skill's own: it shows what sets this skill apart, and never copies another skill's picture. Then copy
 the card and the section of `tidy-commits` in the README and change them.
 

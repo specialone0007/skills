@@ -1,4 +1,4 @@
-"""Tests for the path code of tools/draw_pictures.py. Standard library only: no browser, fonts or PyMuPDF.
+"""Tests for the path code of tools/kit.py. Standard library only: no browser, fonts or PyMuPDF.
 
     python -m unittest discover -s tests -v
 """
@@ -12,13 +12,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("draw_pictures", ROOT / "tools" / "draw_pictures.py")
-draw = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(draw)
+spec = importlib.util.spec_from_file_location("kit", ROOT / "tools" / "kit.py")
+kit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(kit)
 
 
 def commands(d, transform=""):
-    return draw.commands(ET.fromstring(f'<path d="{d}" transform="{transform}"/>'))
+    return kit.commands(ET.fromstring(f'<path d="{d}" transform="{transform}"/>'))
 
 
 def walk(path):
@@ -40,7 +40,7 @@ class NumberTests(unittest.TestCase):
     def test_numbers_are_as_short_as_they_can_be(self):
         for value, text in ((0, "0"), (-0.001, "0"), (10, "10"), (-100, "-100"), (.5, ".5"), (-.5, "-.5"),
                             (1.5, "1.5"), (-10.25, "-10.25"), (2.999, "3"), (.05, ".05")):
-            self.assertEqual(draw.num(value), text, value)
+            self.assertEqual(kit.num(value), text, value)
 
 
 class CommandsTests(unittest.TestCase):
@@ -72,7 +72,7 @@ class CommandsTests(unittest.TestCase):
 class OutlineTests(unittest.TestCase):
     def test_relative_steps_end_at_the_right_points(self):
         # Two shapes: after Z, the next step starts from where the first shape began.
-        outline = draw.Outline(commands("M0 0H.5V-.7L.1 -.3Z M1 -1Q1.2 -1.4 1.5 -.5C1 0 2 0 1 -1Z"))
+        outline = kit.Outline(commands("M0 0H.5V-.7L.1 -.3Z M1 -1Q1.2 -1.4 1.5 -.5C1 0 2 0 1 -1Z"))
         self.assertEqual(outline.width, 2)
         self.assertEqual(walk(outline.path(100, 50, 20)), [
             ("m", 100, 50), ("h", 110, 50), ("v", 110, 36), ("l", 102, 44), ("z", 100, 50),
@@ -80,7 +80,7 @@ class OutlineTests(unittest.TestCase):
 
     def test_rounding_does_not_add_up(self):
         points = [(i / 7, i / 11) for i in range(200)]
-        outline = draw.Outline([("M", points[:1])] + [("L", [p]) for p in points[1:]])
+        outline = kit.Outline([("M", points[:1])] + [("L", [p]) for p in points[1:]])
         for (_, x, y), (a, b) in zip(walk(outline.path(3, 5, 10)), points):
             self.assertAlmostEqual(x, 3 + 10 * a, delta=.011)
             self.assertAlmostEqual(y, 5 + 10 * b, delta=.011)
