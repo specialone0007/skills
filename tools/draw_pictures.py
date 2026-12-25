@@ -22,7 +22,7 @@ import random
 import sys
 from pathlib import Path
 
-from kit import (COAT, CODE, CYAN, DEEP_RED, GREY, HEAD, LIGHT_GREY, MID_GREY, PAGE, RED, SOFT_WHITE, TITLE, WHITE,
+from kit import (COAT, CODE, CYAN, DEEP_RED, FRAME, GREY, HEAD, LIGHT_GREY, MID_GREY, PAGE, RED, SOFT_WHITE, TITLE, WHITE,
                  WIRE, YELLOW, Picture, both, button, card, draw, panel, section, whole)
 
 ASSETS, LOOK = Path(__file__).resolve().parent.parent / ".github" / "assets", Path(__file__).resolve().parent / "look"
@@ -212,60 +212,66 @@ def tidy_commits() -> tuple[Picture, Picture]:
 
 
 def pr_critic() -> tuple[Picture, Picture]:
-    title = "pr-critic: a new critic every round"
-    desc = ("Every critic is a fresh agent that never saw the work. Critic 1 reviews the pull request and scores it 5 out "
-            "of 10. Your agent fixes the 6 problems, and critic 2 checks the fixes: 7 out of 10. Your agent fixes 2 more, "
-            "and critic 3 gives 9 out of 10, which is good enough. You get one comment on the pull request and decide "
-            "whether to merge.")
-    heading, note = "Every Critic Is a Fresh Agent", "it never saw the work or your chat"
-    enough, height = "9 is good enough", 72
+    title = "pr-critic: a fresh agent checks every round"
+    desc = ("In the old way, your agent builds, checks its own work, says it looks good, and 8 problems get merged. With "
+            "PR Critic, a fresh agent that never saw your chat checks every round. Critic 1 gives 5 out of 10, and your "
+            "agent fixes 6 problems. Critic 2 gives 7 out of 10, and it fixes 2 more. Critic 3 gives 9 out of 10, and you "
+            "decide.")
+    old, new = ("The Old Way", "your agent checks its own work"), ("With PR Critic", "a fresh agent checks every round")
+    alone = ("your agent builds", "\u201clooks good to me\u201d", "8 problems get merged")
+    checked = ("your agent builds", "fixes 6 problems", "fixes 2 problems", "you decide")
+    critics = ((5, CYAN), (7, YELLOW), (9, RED))
 
-    def card(picture: Picture, x: float, y: float, w: float, name: str, what: str, score: int = 0,
-             score_y: float = 33) -> None:
-        last = score == 9
-        (picture.main if last else picture.step)(x, y, w, height)
-        picture.text(x + 24, y + 31, name, 19, weight=700, font=TITLE)
-        picture.text(x + 24, y + 55, what, 17, WHITE if last else LIGHT_GREY, 500 if last else 400)
-        if score:
-            picture.text(x + w - 20, y + score_y, f"{score}/10", 28, weight=700, font=TITLE, align="end")
+    def track(p: Picture, stops: tuple, words: tuple[str, ...], color: str, y: float = 0) -> None:
+        """Your agent, which is the same one all the way: a line across at `y`, or down the left side on a phone."""
+        end = stops[-1]
+        if y:
+            p.line(f"M{stops[0]} {y}H{end - 14}", color, 2 * WIRE)
+            p.shape(f"M{end - 16} {y - 12}L{end} {y}L{end - 16} {y + 12}Z", color)
+        else:
+            p.line(f"M35 {stops[0]}V{end - 14}", color, 2 * WIRE)
+            p.shape(f"M23 {end - 16}L35 {end}L47 {end - 16}Z", color)
+        for stop, label in zip(stops, words):
+            if stop != end:
+                p.diamond(*((stop, y) if y else (35, stop)), color, r=11)
+            if y:
+                x, align = (36, "start") if stop == stops[0] else (end, "end") if stop == end else (stop, "middle")
+                p.text(x, y + 38, label, 17, weight=500, align=align)
+            else:
+                p.text(72, stop + (6 if stop != end else -2), label, 17, weight=500)
 
-    wide = Picture(900, 388, title, desc)
-    wide.text(36, 47, heading, 19, weight=700, font=TITLE)
-    wide.text(304, 47, note, 17, LIGHT_GREY)
-    wide.text(438, 88, enough, 17, LIGHT_GREY, align="end")
-    wide.line("M36 100H446", GREY, 2)
-    # The critics climb to the line of a good score. Your agent stays below them and takes part in every round.
-    for i, (score, up, down) in enumerate(((5, "PR", "6 problems"), (7, "6 fixes", "2 problems"), (9, "2 fixes", ""))):
-        x, y = 36 + 208 * i, 148 - 24 * i
-        card(wide, x, y, 192, f"Critic {i + 1}", "fresh agent", score)
-        wide.arrow(x + 32, 275, x + 32, y + height + 5)
-        wide.text(x + 45, 256, up, 17, LIGHT_GREY)
-        if down:
-            wide.arrow(x + 114, y + height + 5, x + 114, 275)
-            wide.text(x + 126, 256, down, 17, LIGHT_GREY)
-    card(wide, 36, 280, 608, "Your agent", "did the work, stays for every round")
-    wide.arrow(649, 136, 675, 136)
-    card(wide, 680, 100, 184, "One comment", "on the pull request")
-    wide.arrow(712, 177, 712, 275)
-    wide.text(725, 221, "what is fixed", 17, LIGHT_GREY)
-    wide.text(725, 244, "and what is left", 17, LIGHT_GREY)
-    card(wide, 680, 280, 184, "You decide", "whether to merge")
+    def critic(p: Picture, x: float, y: float, w: float, number: int) -> None:
+        score, color = critics[number]
+        if last := color == RED:
+            p.main(x, y, w, 72)
+        else:
+            p.group(x, y, w, 72, color)
+        p.text(x + 28, y + 31, f"Critic {number + 1}", 19, weight=700, font=TITLE)
+        p.text(x + 28, y + 55, "fresh agent", 17, WHITE if last else LIGHT_GREY, 500 if last else 400)
+        p.text(x + w - 18, y + 45, f"{score}/10", 28, weight=700, font=TITLE, align="end")
 
-    narrow = Picture(376, 660, title, desc)
-    narrow.text(24, 47, heading, 19, weight=700, font=TITLE)
-    narrow.text(24, 71, note, 17, LIGHT_GREY)
-    cards = [("Critic 1", "fresh agent", 5, "your agent fixes 6 problems"),
-             ("Critic 2", "another fresh agent", 7, "your agent fixes 2 problems"),
-             ("Critic 3", "another fresh agent", 9, enough),
-             ("One comment", "on the pull request", 0, "what is fixed and what is left"),
-             ("You decide", "whether to merge", 0, "")]
-    for i, (name, what, score, then) in enumerate(cards):
-        y = 96 + 116 * i
-        card(narrow, 24, y, 328, name, what, score, 46)
-        if i < len(cards) - 1:
-            narrow.arrow(56, y + height + 5, 56, y + 111)
-        if then:
-            narrow.text(76, y + 100, then, 17, LIGHT_GREY)
+    # Nobody joins your agent in the old way. Below it, a critic of its own colour comes in between two stops.
+    wide = Picture(900, 410, title, desc)
+    wide.heading(*old)
+    track(wide, (47, 455, 864), alone, GREY, 84)
+    wide.line("M36 150H864", FRAME, 1.5)
+    wide.heading(new[0], f"{new[1]}, and it never saw your chat", y=192)
+    for i, (_, color) in enumerate(critics):
+        middle = 183 + 272 * i
+        wide.line(f"M{middle} 288V334", color)
+        critic(wide, middle - 108, 216, 216, i)
+    track(wide, (47, 319, 591, 864), checked, SOFT_WHITE, 334)
+
+    narrow = Picture(376, 730, title, desc)
+    narrow.heading(*old)
+    track(narrow, (105, 151, 205), alone, GREY)
+    narrow.line("M24 232H352", FRAME, 1.5)
+    narrow.heading(*new, y=268)
+    for i, (_, color) in enumerate(critics):
+        y = 354 + 122 * i
+        narrow.line(f"M35 {y + 36}H72", color)
+        critic(narrow, 72, y, 280, i)
+    track(narrow, (328, 450, 572, 703), checked, SOFT_WHITE)
     return wide, narrow
 
 
