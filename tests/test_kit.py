@@ -1,4 +1,4 @@
-"""Tests for the path code of tools/kit.py. Standard library only: no browser, fonts or PyMuPDF.
+"""Tests for tools/kit.py: its path code and the room it asks for. Standard library only: no browser, fonts or PyMuPDF.
 
     python -m unittest discover -s tests -v
 """
@@ -84,6 +84,87 @@ class OutlineTests(unittest.TestCase):
         for (_, x, y), (a, b) in zip(walk(outline.path(3, 5, 10)), points):
             self.assertAlmostEqual(x, 3 + 10 * a, delta=.011)
             self.assertAlmostEqual(y, 5 + 10 * b, delta=.011)
+
+
+class RoomTests(unittest.TestCase):
+    """Every letter is half as wide as the text is high here, so a word of 4 letters at size 20 is 40 wide."""
+
+    def picture(self, **options):
+        return kit.Picture(900, 300, "Test", "A test.", **options)
+
+    def drawn(self, picture):
+        return picture.svg({text: kit.Outline([("M", [(0, 0)]), ("L", [(len(text[2]) / 2, 0)])]) for text in picture.texts()})
+
+    def assert_stops(self, picture, reason):
+        with self.assertRaises(SystemExit) as stop:
+            self.drawn(picture)
+        self.assertIn(reason, str(stop.exception))
+
+    def test_a_text_keeps_away_from_the_fox(self):
+        for draw, room in ((lambda p: p.fox(500, 100, 60), 15), (lambda p: p.fox_in_coat(500, 100, 160), 24)):
+            for space, stops in ((room + 1, False), (room - 1, True)):
+                p = self.picture()
+                draw(p)
+                p.text(500 - space, 140, "word", 20, align="end")
+                with self.subTest(room=room, space=space):
+                    self.assert_stops(p, "away from the fox") if stops else self.drawn(p)
+
+    def test_an_arrow_keeps_away_from_a_box(self):
+        for y1, y2 in ((152, 200), (156, 201)):  # the boxes end at 152 and start at 204
+            p = self.picture()
+            p.step(36, 72, 200, 80)
+            p.step(36, 204, 200, 72)
+            p.arrow(60, y1, 60, y2)
+            with self.subTest(start=y1, end=y2):
+                self.assert_stops(p, "less than 3 away") if y1 == 152 else self.drawn(p)
+
+    def test_an_arrow_as_long_as_its_head_is_wide_still_keeps_away(self):
+        for flat, box in ((False, (52, 88, 200, 80)), (True, (68, 72, 200, 80))):  # each arrow ends on the edge of its box
+            p = self.picture()
+            p.step(*box)
+            p.arrow(52, 80, 68, 80) if flat else p.arrow(60, 72, 60, 88)
+            with self.subTest(flat=flat):
+                self.assert_stops(p, "less than 3 away")
+
+    def test_a_button_has_room_before_its_arrow(self):
+        self.drawn(kit.button("word", 16 + 32 + 10 + 20 + 16))  # the words, the space, the arrow, and 16 on both sides
+        self.assert_stops(kit.button("word", 16 + 32 + 8 + 20 + 16), "away from the red arrow")
+
+    def test_what_a_browser_would_change_stops_the_kit(self):
+        for words in ("", " ", "two  spaces", "at the end "):
+            with self.subTest(words=words), self.assertRaises(SystemExit):
+                self.picture().text(40, 80, words, 17)
+
+    def test_an_icon_needs_a_colour(self):
+        with self.assertRaises(SystemExit):
+            kit.section("Test", lambda p, x, y: None, (56, 46))
+
+
+class ChartTests(unittest.TestCase):
+    def test_a_grid_has_round_values_and_reaches_the_largest(self):
+        for most, values in ((.3, (0, .2, .4)), (.8, (0, .4, .8)), (3, (0, 2, 4)), (64, (0, 40, 80)), (414, (0, 250, 500))):
+            self.assertEqual(kit.grid(most), values, most)
+
+    def test_wires_of_two_colours_that_would_touch_stop_the_kit(self):
+        for cyan, stops in ((130, True), (138, False)):  # yellow ends at 150, and each needs 12 to turn
+            p = kit.Picture(900, 360, "Test", "A test.")
+            draw = lambda: kit.wires(p, [kit.YELLOW, kit.CYAN, kit.RED, kit.RED], [84, cyan, 186, 222], 300, 350, 420,
+                                     {kit.YELLOW: 150, kit.CYAN: 294, kit.RED: 222})
+            with self.subTest(cyan=cyan):
+                if stops:
+                    with self.assertRaises(SystemExit):
+                        draw()
+                else:
+                    draw()
+
+    def test_wires_that_would_run_together_stop_the_kit(self):
+        p = kit.Picture(900, 300, "Test", "A test.")
+        rows = [80, 120, 160, 200]
+        boxes = {kit.RED: 120, kit.CYAN: 180, kit.YELLOW: 220}
+        kit.wires(p, [kit.RED, kit.RED, kit.CYAN, kit.YELLOW], rows, 300, 350, 420, boxes)
+        for colors, box in (([kit.RED, kit.CYAN, kit.YELLOW, kit.CYAN], 420), ([kit.RED] * 4, 370)):
+            with self.subTest(colors=colors, box=box), self.assertRaises(SystemExit):
+                kit.wires(p, colors, rows, 300, 350, box, boxes)
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ def nine_tails(p: Picture, x: float, y: float, height: float) -> None:
     """The fox in its coat, on a square, with nine tails around it: 2.5 times as wide as the square and 1.3
     times as high. It stands on the lower edge of the picture, which cuts the tails off."""
     k = height / 256
-    p.marks.append(("the fox", x, y, x + height, y + height))
+    p.keep_off("the fox", x, y, x + height, y + height, 24)
 
     def coat(shapes: list) -> list:
         return [[(x + a * k, y + b * k) for a, b in side] for side in shapes]
@@ -372,7 +372,7 @@ SKILLS = {
 SECTIONS = {"install": ("Install",), "git-and-pull-requests": ("Git and Pull Requests", git_icon, (49, 46), CYAN),
             "videos-and-posts": ("Videos and Posts", video_icon, (58, 44), SOFT_WHITE),
             "how-the-skills-are-built": ("How the Skills Are Built",)}
-BUTTONS = {"skill-structure": ("Skill Structure", 166), "about-the-installer": ("About the Installer", 194),
+BUTTONS = {"skill-structure": ("Skill Structure", 166), "about-the-installer": ("About the Installer", 201),
            "open-an-issue": ("Open an Issue", 166), "changelog": ("Changelog", 139), "linkedin": ("LinkedIn", 125)}
 
 

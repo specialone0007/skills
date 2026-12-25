@@ -2,12 +2,14 @@
 panels and buttons of a README.
 
 This file is the same in every repository that uses it. The pictures of a repository stand in a script of
-their own next to it, and `draw` writes them: a README picture as an SVG, every other one as a PNG twice its size.
+their own next to it, and `run` draws them: a README picture as an SVG, every other one as a PNG twice its size.
+
+The fox in this file is the logo of Furkan Reha. The licence of the code does not cover it.
 
 The kit stops, and says why, on: a second main box, a box too close to the frame or over another
-box, text under the picture's smallest size or too close to an edge, text that touches another
-text, an icon or an arrow, an arrow that is not straight, crosses a box or a text or leaves the picture, and a
-font or a letter that did not load.
+box, text under the picture's smallest size or too close to an edge, text too close to another text,
+the fox, an icon or an arrow, an arrow that is not straight, comes too close to a box, crosses a text or leaves the
+picture, wires that would run together, and a font or a letter that did not load.
 
 Needs Python 3.9, PyMuPDF (`pip install pymupdf`), Edge, Chrome or Chromium, and the internet
 for the fonts. GitHub loads no web fonts inside a picture, so the browser sets each text once and
@@ -53,7 +55,8 @@ TITLE, BODY, CODE = "Chakra Petch", "IBM Plex Sans", "JetBrains Mono"
 WEIGHTS = {TITLE: (700,), BODY: (400, 500, 600), CODE: (400, 500, 700)}
 FONTS = "https://fonts.googleapis.com/css2?" + "&".join(
     f"family={font.replace(' ', '+')}:wght@{';'.join(map(str, weights))}" for font, weights in WEIGHTS.items()) + "&display=block"
-SEEN = {900: 820, 376: 325, 540: 375}  # how wide a picture is seen: a README, a README on a phone, a post on a phone
+# How wide a picture is seen: a README, a README on a phone, a post and a banner on a phone.
+SEEN = {900: 820, 376: 325, 540: 375, 792: 375}
 
 
 def mix(color: str, share: float) -> str:
@@ -100,8 +103,8 @@ class Picture:
         self.width, self.height, self.title, self.desc = width, height, title, desc
         self.parts: list[str | tuple | Picture] = []
         self.boxes: list[tuple[float, float, float, float]] = []
-        self.arrows: list[tuple[float, float, float, float]] = []
-        self.marks: list[tuple[str, float, float, float, float]] = []  # what no text may touch
+        self.arrows: list[tuple[float, float, float, float, bool]] = []  # the last one: it runs from left to right
+        self.marks: list[tuple[str, float, float, float, float, float]] = []  # what no text may touch
         self.beside: dict[int, float] = {}
         self.has_main = False
         self.smallest, self.filled, self.edge, self.inset = smallest, filled, edge, inset
@@ -115,10 +118,14 @@ class Picture:
         line += f' stroke-dasharray="{dash}"' if dash else ""
         self.parts.append(f'<path d="{path}" fill="{fill}"{line}/>')
 
+    def keep_off(self, name: str, left: float, top: float, right: float, bottom: float, room: float = 3) -> None:
+        """No text may stand here, or closer than `room` beside it."""
+        self.marks.append((name, left, top, right, bottom, room))
+
     def text(self, x: float, y: float, words: str, size: float, color: str = WHITE, weight: int = 400,
              font: str = BODY, align: str = "start") -> None:
-        if not words.strip():
-            sys.exit(f"'{self.title}' has an empty text at {x}, {y}.")
+        if not words or words != " ".join(words.split()):
+            sys.exit(f"'{words}' in '{self.title}' is empty or has a space too many. Set columns as separate texts.")
         if size < self.smallest:
             sys.exit(f"'{words}' has size {size}. The smallest text in '{self.title}' is {self.smallest}.")
         if weight not in WEIGHTS[font]:
@@ -155,7 +162,7 @@ class Picture:
             sys.exit(f"An arrow in '{self.title}' is not straight: {x1}, {y1} to {x2}, {y2}.")
         dx, dy, s = (x2 > x1) - (x2 < x1), (y2 > y1) - (y2 < y1), 8
         self.arrows.append((min(x1, x2) - s * abs(dy), min(y1, y2) - s * abs(dx),
-                            max(x1, x2) + s * abs(dy), max(y1, y2) + s * abs(dx)))
+                            max(x1, x2) + s * abs(dy), max(y1, y2) + s * abs(dx), y1 == y2))
         end = (x2 - s * dx, y2 - s * dy)
         if dashed:
             self.dashes(x1, y1, *end)
@@ -205,7 +212,7 @@ class Picture:
     def fox(self, x: float, y: float, height: float) -> None:
         """The logo: the head of the fox, `HEAD_WIDTH` times as wide as high. Under 40 it leaves out the dark rim."""
         k = height / 256
-        self.marks.append(("the fox", x, y, x + HEAD_WIDTH * height, y + height))
+        self.keep_off("the fox", x, y, x + HEAD_WIDTH * height, y + height, height / 4)
         for name, corners, color in HEAD:
             if name != "rim" or height >= 40:
                 self.polygons([[(x + (a - 15) * k, y + b * k) for a, b in side] for side in corners], color)
@@ -213,7 +220,7 @@ class Picture:
     def fox_in_coat(self, x: float, y: float, height: float) -> None:
         """The fox down to the chest, as wide as high. Its lower edge stands on the edge of the picture."""
         k = height / 256
-        self.marks.append(("the fox", x, y, x + height, y + height))
+        self.keep_off("the fox", x, y, x + height, y + height, 24)
         for corners, color in COAT:
             self.polygons([[(x + a * k, y + b * k) for a, b in side] for side in corners], color)
         for _, corners, color in HEAD:
@@ -249,29 +256,32 @@ class Picture:
             for ox, oy, ow, oh in self.boxes[:i]:
                 if x < ox + ow and ox < x + w and y < oy + oh and oy < y + h:
                     stop(f"The box at {x}, {y}", f"stands over the box at {ox}, {oy}")
-        for left, top, right, bottom in self.arrows:
+        for left, top, right, bottom, flat in self.arrows:
             name = f"The arrow between {left:.0f}, {top:.0f} and {right:.0f}, {bottom:.0f}"
             if left < near or right > self.width - near or top < near or bottom > self.height - near:
                 stop(name, "is too close to the frame")
+            along, across = (2.9, 0) if flat else (0, 2.9)  # the room at both of its ends
             for x, y, w, h in self.boxes:
-                if left < x + w and right > x and top < y + h and bottom > y:
-                    stop(name, f"touches the box at {x}, {y}")
-        seen = [("an arrow", *arrow) for arrow in self.arrows] + self.marks
+                if left - along < x + w and right + along > x and top - across < y + h and bottom + across > y:
+                    stop(name, f"is less than 3 away from the box at {x}, {y}, or runs into it")
+        seen = [("an arrow", *arrow[:4], 3) for arrow in self.arrows] + self.marks
         for x, y, words, size, _, weight, font, align in (part for part in self.parts if isinstance(part, tuple)):
             width = outlines[font, weight, words].width * size
             x -= {"start": 0, "middle": .5, "end": 1}[align] * width
             left, top, right, bottom = x, y - .72 * size, x + width, y + .2 * size
             if left < edge - 1 or right > self.width - edge + 1 or top < near or bottom > self.height - below:
-                stop(words, f"is too close to the frame: {left:.0f} to {right:.0f} across, {top:.0f} to {bottom:.0f} down")
+                stop(words, f"is too close to the frame. It takes {left:.0f} to {right:.0f} across and {top:.0f} to {bottom:.0f} "
+                            f"down, and has {edge} to {self.width - edge} and {near} to {self.height - below}")
             for bx, by, bw, bh in self.boxes:
                 if left < bx + bw and right > bx and top < by + bh and bottom > by and not (
                         bx + self.inset - 1 <= left and right <= bx + bw - 15 and by + 4 <= top and bottom <= by + bh - 4):
-                    stop(words, f"does not fit its box: {left:.0f} to {right:.0f} across in {bx:.0f} to {bx + bw:.0f}, "
-                                f"{top:.0f} to {bottom:.0f} down in {by:.0f} to {by + bh:.0f}")
-            for other, l, t, r, b in seen:
-                if left < r + 3 and right > l - 3 and top < b and bottom > t:
-                    stop(words, f"touches {other}")
-            seen.append((f"'{words}'", left, top, right, bottom))
+                    stop(words, f"does not fit its box. It takes {left:.0f} to {right:.0f} across and {top:.0f} to {bottom:.0f} "
+                                f"down, and has {bx + self.inset:.0f} to {bx + bw - 16:.0f} and {by + 4:.0f} to {by + bh - 4:.0f}")
+            for other, l, t, r, b, room in seen:
+                if left < r + room and right > l - room and top < b and bottom > t:
+                    space = max(left - r, l - right)
+                    stop(words, f"stands over {other}" if space < 0 else f"is {space:.0f} away from {other}, and needs {room:.0f}")
+            seen.append((f"'{words}'", left, top, right, bottom, 3))
 
     def put(self, picture: Picture, down: float) -> None:
         """Another picture without its frame, moved down."""
@@ -312,6 +322,68 @@ class Picture:
         return f'<path d="{outline.path(x, y, size)}" fill="{color}"/>'
 
 
+# Wires and charts
+
+def thick(p: Picture, x: float, y: float, to: float, color: str, above: bool, below: bool) -> None:
+    """The thick last piece of several wires that meet at `x`. On a side where a slanted wire arrives, it
+    starts at the wire's near edge. On a free side it goes on along the far edge, so there is no step."""
+    top, bottom = (x - .94 if arrives else x + .94 for arrives in (above, below))
+    p.shape(f"M{top:.2f} {y - WIRE}H{to}V{y + WIRE}H{bottom:.2f}L{x - 2.26:.2f} {y}Z", color)
+
+
+def wires(p: Picture, commits: list[str], rows: list[float], x: float, trunk: float, box: float,
+          middle: dict[str, float]) -> None:
+    """Joins the diamonds at `x` to the boxes at `box`. `commits` has the colour of each row, and `middle` the height
+    of each colour's box. The red ones meet at `trunk` and can stand anywhere. The others meet closer to the boxes, all
+    at the same place, so the rows of two other groups cannot be mixed."""
+    bend, center, turn = 12, middle[RED], box - 20
+    if turn - 2 * bend < trunk + 4:
+        sys.exit(f"wires: {box} has to be at least 48 to the right of {trunk}.")
+    groups = {color: [y for c, y in zip(commits, rows) if c == color] for color in dict.fromkeys(commits)}
+    red = groups.pop(RED)
+    if any(0 < abs(y - center) < 2 * bend for y in red) or any(abs(y - center) < 2 * bend for y in sum(groups.values(), [])):
+        sys.exit("wires: put the main box at the height of a red row, or at least 24 away from every row.")
+    spans = sorted((min(*ys, middle[color]) + bend, max(*ys, middle[color]) - bend) for color, ys in groups.items())
+    if any(low < high + bend for (_, high), (low, _) in zip(spans, spans[1:])):
+        sys.exit("wires: two groups would touch or run over each other. Put their boxes in the order of their commits, "
+                 "and the commits of one group below each other. Only red ones can stand between them.")
+
+    for y in red:
+        if y == center:
+            p.line(f"M{x} {y}H{trunk + bend}", RED)
+        else:
+            down = bend if y < center else -bend
+            p.line(f"M{x} {y}H{trunk - bend}L{trunk} {y + down}V{center - down}L{trunk + bend} {center}", RED)
+    for color, ys in groups.items():
+        end, crossing = middle[color], False
+        for y in ys:
+            if min(red + [center]) < y < max(red + [center]):
+                p.shape(f"M{trunk - 6} {y - 7}h12v14h-12Z", PAGE)  # a gap where it crosses the red trunk
+            rise, down, crosses = abs(end - y), bend if end > y else -bend, (y < center) != (end < center)
+            if rise < 2 * bend or (len(ys) == 1 and not crosses and turn - rise >= trunk + bend):
+                p.line(f"M{x} {y}H{turn - rise}L{turn} {end}H{box}", color)  # one slanted piece
+            else:
+                p.line(f"M{x} {y}H{turn - 2 * bend}L{turn - bend} {y + down}V{end - down}L{turn} {end}H{box}", color)
+            crossing = crossing or crosses
+        if len(ys) > 1:
+            thick(p, turn, end, box, color, min(ys) < end, max(ys) > end)
+        if crossing:
+            p.shape(f"M{turn - bend - 6} {center - 9}h12v18h-12Z", PAGE)  # a gap for the main wire
+    if len(red) > 1:
+        thick(p, trunk + bend, center, box, RED, min(red) < center, max(red) > center)
+    else:
+        p.line(f"M{trunk + bend - .94} {center}H{box}", RED)
+    for color, y in zip(commits, rows):
+        p.diamond(x, y, color)
+
+
+def grid(most: float) -> tuple[float, float, float]:
+    """Three round values, and no number of the chart is above the last one."""
+    step = min(n * 10 ** power if power >= 0 else round(n / 10 ** -power, 3) for power in range(-3, 9)
+               for n in (1, 2, 4, 5, 25) if (power >= 0 or n < 25) and 2 * n * 10 ** power >= most)
+    return 0, step, 2 * step
+
+
 # The parts of a README. An icon is a function that draws at x, y: `icon(picture, x, y)`.
 
 Icon = Callable[[Picture, float, float], None]
@@ -319,7 +391,7 @@ Icon = Callable[[Picture, float, float], None]
 
 def go(p: Picture, x: float, y: float) -> None:
     """The red arrow of everything that can be clicked. Its tip stands at x."""
-    p.marks.append(("the red arrow", x - 20, y - 8, x, y + 8))
+    p.keep_off("the red arrow", x - 20, y - 8, x, y + 8, 9)
     p.line(f"M{x - 20} {y}H{x - 6}", RED)
     p.shape(f"M{x - 8} {y - 8}L{x} {y}L{x - 8} {y + 8}Z", RED)
 
@@ -328,12 +400,14 @@ def section(title: str, icon: Icon | None = None, size: tuple[int, int] = (0, 0)
             mark: Callable[[Picture], None] | None = None) -> tuple[Picture, Picture]:
     """The title of a part of the README. One for a group has an icon, of this size, and a side bar in its colour.
     `mark` draws at the right end of the others, for a repository with a version of the fox of its own."""
+    if bool(icon) != bool(color):
+        sys.exit(f"The section '{title}' needs both an icon and a colour, or neither.")
     drawn = []
     for width, height, x, letters in ((900, 68, 36, 31), (376, 60, 24, 23)):
         p = Picture(width, height, title, f"Section: {title}", edge=16)
         if icon:
             left, top = width - x - size[0] * .84, (height - size[1] * .84) / 2
-            p.marks.append(("the icon", left, top, width - x, height - top))
+            p.keep_off("the icon", left, top, width - x, height - top)
             p.parts.append(f'<g transform="translate({num(left)} {num(top)}) scale(.84)">')
             icon(p, 0, 0)
             p.parts.append("</g>")
@@ -381,7 +455,7 @@ def panel(title: str, pictures: tuple[Picture, Picture], words: str = "How It Wo
 
 
 def button(words: str, width: int) -> Picture:
-    """A link. Its width leaves 12 or more between the words and the arrow."""
+    """A link. Its width leaves 10 to 12 between the words and the arrow."""
     p = Picture(width, 40, words, words, edge=10)
     right = width - .75
     p.parts = []
@@ -525,6 +599,30 @@ def set_texts(texts: list[tuple]) -> dict[tuple, Outline]:
                 sys.exit(f"'{words}' came out in {other[0].split('+')[-1]} instead of {font}. Either the connection to "
                          "fonts.googleapis.com failed, or the font has no such letter.")
         return {text: outline(page.get_svg_image(text_as_path=True), text[2]) for text, page in zip(texts, document)}
+
+
+# Drawing
+
+PICTURES: dict[str, Callable] = {}
+
+
+def picture(function: Callable) -> Callable:
+    """A function under `@picture` is a picture, and its name with dashes is the picture's name. It returns one
+    picture, or a wide and a narrow one."""
+    PICTURES[function.__name__.replace("_", "-")] = function
+    return function
+
+
+def run(folder: Path, look: Path) -> None:
+    """Draws the pictures named on the command line, or all of them."""
+    names = [name.replace("_", "-") for name in sys.argv[1:]] or list(PICTURES)
+    if unknown := [name for name in names if name not in PICTURES]:
+        sys.exit(f"No picture is called {', '.join(unknown)}. There are: {', '.join(PICTURES)}")
+    drawn = {}
+    for name in names:
+        result = PICTURES[name]()
+        drawn.update({name: result} if isinstance(result, Picture) else zip((f"{name}-wide", f"{name}-narrow"), result))
+    draw(drawn, folder, look)
 
 
 def draw(pictures: dict[str, Picture], folder: Path, look: Path) -> None:
