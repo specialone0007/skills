@@ -22,37 +22,39 @@ repo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(repo)
 
 
-def picture(before=""):
-    return (f'<picture>\n<source srcset="{before}.github/assets/my-skill-narrow.svg">\n'
-            f'<img src="{before}.github/assets/my-skill-wide.svg" alt="What it does.">\n</picture>\n')
+def picture(before="", name="my-skill"):
+    return (f'<picture>\n<source srcset="{before}.github/assets/{name}-narrow.svg">\n'
+            f'<img src="{before}.github/assets/{name}-wide.svg" alt="What it does.">\n</picture>')
 
 
-ROW = "| [Docs](#docs) | [`my-skill`](docs/skills/my-skill.md) | Makes a thing |"
+def card(name="my-skill"):
+    return f'<a href="#{name}">{picture(name=name + "-card")}</a>'
+
+
+def title(category="docs"):
+    return f'<p id="{category}">\n{picture(name="section-" + category)}\n</p>\n\n'
+
+
+def section(name="my-skill"):
+    return f'<p id="{name}">\n<a href="docs/skills/{name}.md">\n{picture(name=name + "-panel")}\n</a>\n</p>\n\nMakes a thing.\n\n'
+
+
 README = f"""# Skills
 
-| Category | Skill | What It Does |
-| --- | --- | --- |
-{ROW}
+<p>
+{card()}
+</p>
 
-## Docs
-
-### My Skill
-
-{picture()}
-Makes a thing.
-
-[More](docs/skills/my-skill.md)
-
-## Tests
+{title()}{section()}## Tests
 
 ```bash
-### My Skill
+<p id="other">
 [`other`](#nowhere)
 ```
 """
 LINK = "[0.1.0]: https://x.org/me/skills/releases/tag/v0.1.0\n"
 CHANGELOG = "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n- `my-skill`: new.\n\n" + LINK
-PAGE = f"# My Skill\n\n{picture('../../')}\nAll about it. [Back](../../README.md#docs)\n"
+PAGE = f"# My Skill\n\n{picture('../../')}\n\nAll about it. [Back](../../README.md#docs)\n"
 
 
 class RepoCheckTests(unittest.TestCase):
@@ -67,8 +69,12 @@ class RepoCheckTests(unittest.TestCase):
         self.write("CHANGELOG.md", CHANGELOG)
         self.write(".claude-plugin/marketplace.json", '{"owner": {"url": "https://x.org/me"}}')
         self.write(".claude-plugin/plugin.json", '{"version": "0.1.0"}')
-        for kind in repo.PICTURES:
-            self.write(f".github/assets/my-skill-{kind}.svg", "<svg/>")
+        self.draw("my-skill", "my-skill-card", "my-skill-panel", "section-docs")
+
+    def draw(self, *names):
+        for name in names:
+            for kind in repo.PICTURES:
+                self.write(f".github/assets/{name}-{kind}.svg", "<svg/>")
 
     def write(self, name, text):
         path = self.root / name
@@ -92,36 +98,41 @@ class RepoCheckTests(unittest.TestCase):
         self.write("docs/skills/my-skill.md", PAGE.replace("\n", "\r\n"))
         self.assertEqual(repo.check(self.root), [])
 
-    def test_the_table_row_is_needed(self):
-        self.write("README.md", README.replace(ROW + "\n", ""))
-        self.assertIn("the table has no row for my-skill", "\n".join(repo.check(self.root)))
+    def test_the_card_is_needed(self):
+        self.write("README.md", README.replace(card(), ""))
+        self.one_error("my-skill has no card")
+
+    def test_the_card_shows_its_own_picture(self):
+        self.write("README.md", README.replace("my-skill-card-narrow.svg", "my-skill-card-wide.svg"))
+        self.one_error("the card of my-skill: the picture does not use my-skill-card-narrow.svg")
 
     def test_the_readme_section_is_needed(self):
-        self.write("README.md", README.replace("### My Skill\n\n", "### Another Name\n\n", 1))
+        self.write("README.md", README.replace(section(), ""))
         errors = "\n".join(repo.check(self.root))
-        self.assertIn("there is no section for my-skill under Docs", errors)
-        self.assertIn("Docs: the section another-name is no skill of this category", errors)
+        self.assertIn("my-skill has no section", errors)
+        self.assertIn("Docs has a title but no skill", errors)
 
     def test_the_section_shows_the_picture(self):
-        self.write("README.md", README.replace(picture(), ""))
-        self.one_error("README.md: my-skill: has no picture")
+        self.write("README.md", README.replace(picture(name="my-skill-panel"), "Text"))
+        self.assertIn("README.md: my-skill: has no picture", "\n".join(repo.check(self.root)))
 
     def test_the_picture_has_every_version(self):
-        self.write("README.md", README.replace("my-skill-narrow.svg", "my-skill-wide.svg"))
-        self.one_error("does not use my-skill-narrow.svg")
+        self.write("README.md", README.replace("my-skill-panel-narrow.svg", "my-skill-panel-wide.svg"))
+        self.one_error("does not use my-skill-panel-narrow.svg")
 
     def test_the_picture_file_exists(self):
         (self.root / ".github/assets/my-skill-narrow.svg").unlink()
-        errors = repo.check(self.root)
-        self.assertEqual(len(errors), 2, errors)  # from the README and from the page
-        self.assertTrue(all("my-skill-narrow.svg, which does not exist" in e for e in errors), errors)
+        self.one_error("docs/skills/my-skill.md: links to", "my-skill-narrow.svg, which does not exist")
+        self.draw("my-skill")
+        (self.root / ".github/assets/section-docs-wide.svg").unlink()
+        self.one_error("README.md: links to", "section-docs-wide.svg, which does not exist")
 
     def test_the_picture_has_alt_text(self):
-        self.write("README.md", README.replace('alt="What it does."', 'alt=""'))
-        self.one_error("the picture has no alt text")
+        self.write("README.md", README.replace(section(), section().replace('alt="What it does."', 'alt=""')))
+        self.one_error("my-skill: the picture has no alt text")
 
-    def test_the_section_links_to_the_page(self):
-        self.write("README.md", README.replace("[More](docs/skills/my-skill.md)", ""))
+    def test_the_picture_links_to_the_page(self):
+        self.write("README.md", README.replace('href="docs/skills/my-skill.md"', 'href="docs/skills"'))
         self.one_error("does not link to docs/skills/my-skill.md")
 
     def test_the_section_stays_short(self):
@@ -149,67 +160,71 @@ class RepoCheckTests(unittest.TestCase):
         self.write("tests/test_my_skill.py", "")
         self.assertEqual(repo.check(self.root), [])
 
-    def test_a_page_or_row_without_a_skill_is_an_error(self):
+    def test_a_page_card_or_section_without_a_skill_is_an_error(self):
         self.write("docs/skills/old-skill.md", "# Old Skill\n")
         self.one_error("docs/skills/old-skill.md: there is no skill")
         (self.root / "docs/skills/old-skill.md").unlink()
-        self.write("README.md", README.replace(ROW, ROW.replace("my-skill", "old-skill") + "\n" + ROW))
-        self.assertIn("the table lists old-skill, which is no skill here", "\n".join(repo.check(self.root)))
+        self.write("README.md", README.replace(card(), card("old-skill") + card()).replace(section(), section("old-skill") + section()))
+        errors = "\n".join(repo.check(self.root))
+        self.assertIn("there is a card for old-skill, which is no skill or plugin here", errors)
+        self.assertIn("there is a section for old-skill, which is no skill or plugin here", errors)
 
     def test_the_category_is_one_of_the_list(self):
-        self.write("README.md", README.replace("[Docs](#docs)", "[Misc](#misc)").replace("## Docs", "## Misc"))
-        errors = "\n".join(repo.check(self.root))
-        self.assertIn("the category [Misc](#misc) is not one of", errors)
+        self.write("README.md", README.replace(title(), title("misc")))
+        self.assertIn("my-skill: under no category. There are: Git", "\n".join(repo.check(self.root)))
 
-    def test_the_section_stands_under_its_category(self):
-        self.write("README.md", README.replace("## Docs", "## Frontend", 1))
-        errors = "\n".join(repo.check(self.root))
-        self.assertIn("there is no ## section for Docs", errors)
-        self.assertIn("Frontend has a section but no skill", errors)
+    def test_a_category_needs_a_skill(self):
+        self.draw("section-frontend")
+        self.write("README.md", README.replace(title(), title("frontend") + title()))
+        self.one_error("Frontend has a title but no skill")
 
     def test_a_skill_is_listed_once(self):
-        self.write("README.md", README.replace(ROW, ROW + "\n" + ROW))
-        self.one_error("lists my-skill more than once")
+        self.write("README.md", README.replace(card(), card() * 2))
+        self.one_error("my-skill has 2 cards")
+        self.write("README.md", README.replace(section(), section() * 2))
+        self.one_error("my-skill has 2 sections")
 
-    def add_skills(self, count, category="Docs", first="extra"):
-        """More skills of one category, as (rows, sections with the README's paths)."""
-        rows, sections = [], []
-        for name in [f"{first}-{i}" for i in range(count)]:
-            title = name.replace("-", " ").title()
-            text = picture().replace("my-skill", name)
+    def add_skills(self, count, first="extra"):
+        """More skills, as (cards, sections)."""
+        names = [f"{first}-{i}" for i in range(count)]
+        for name in names:
             self.write(f"skills/{name}/SKILL.md", f"---\nname: {name}\n---\n")
             self.write(f"tests/{name}/tasks.md", "# Tasks\n")
-            self.write(f"docs/skills/{name}.md", f"# {title}\n\n{picture('../../').replace('my-skill', name)}")
-            for kind in repo.PICTURES:
-                self.write(f".github/assets/{name}-{kind}.svg", "<svg/>")
-            rows.append(f"| [{category}](#{repo.anchor(category)}) | [`{name}`](docs/skills/{name}.md) | More |")
-            sections.append(f"### {title}\n\n{text}\nMore.\n\n[More](docs/skills/{name}.md)\n\n")
+            self.write(f"docs/skills/{name}.md", f"# {name.replace('-', ' ').title()}\n\n{picture('../../', name)}\n")
+            self.draw(name, f"{name}-card", f"{name}-panel")
         self.write("CHANGELOG.md", (self.root / "CHANGELOG.md").read_text(encoding="utf-8")
-                   + "".join(f"- `{first}-{i}`: new.\n" for i in range(count)))
-        return rows, sections
+                   + "".join(f"- `{name}`: new.\n" for name in names))
+        return "".join(map(card, names)), "".join(map(section, names))
 
-    def readme_with(self, rows, sections):
-        return README.replace(ROW, "\n".join([ROW, *rows])).replace("## Tests\n", "".join(sections) + "## Tests\n")
+    def readme_with(self, cards, sections):
+        return README.replace(card(), card() + cards).replace(section(), section() + sections)
+
+    def test_the_cards_follow_the_sections(self):
+        cards, sections = self.add_skills(1)
+        self.write("README.md", README.replace(card(), cards + card()).replace(section(), section() + sections))
+        self.one_error("the cards do not stand in the order of the sections")
 
     def test_a_big_category_is_folded(self):
         self.write("README.md", self.readme_with(*self.add_skills(repo.CATEGORY_BLOCKS - 1)))
         self.assertEqual(repo.check(self.root), [])
-        rows, sections = self.add_skills(repo.CATEGORY_BLOCKS)
-        readme = self.readme_with(rows, sections)
+        readme = self.readme_with(*self.add_skills(repo.CATEGORY_BLOCKS))
         self.write("README.md", readme)
         self.one_error("Docs: 6 skills, and more than 5 are folded")
-        whole = readme.replace("## Docs\n", "## Docs\n\n<details>\n<summary>All</summary>\n").replace(
+        whole = readme.replace(title(), title() + "<details>\n<summary>All</summary>\n\n").replace(
             "## Tests\n", "</details>\n\n## Tests\n")
         self.write("README.md", whole)
         self.assertEqual(repo.check(self.root), [])
-        self.write("README.md", whole.replace("### Extra 2", "</details>\n\n### Extra 2"))
+        self.write("README.md", whole.replace('<p id="extra-2">', '</details>\n\n<p id="extra-2">'))
         self.one_error("Docs: 6 skills, and more than 5 are folded")
 
+    def three_categories(self):
+        (a, docs), (b, pages), (c, data) = (self.add_skills(4, first) for first in ("extra", "page", "data"))
+        self.draw("section-frontend", "section-backend-and-data")
+        self.write("README.md", self.readme_with(
+            a + b + c, docs + title("frontend") + pages + title("backend-and-data") + data))
+
     def test_one_plugin_has_a_limit(self):
-        groups = [self.add_skills(4, c, f) for c, f in (("Docs", "extra"), ("Frontend", "page"), ("Backend and Data", "data"))]
-        rows = [r for g in groups for r in g[0]]
-        sections = [*groups[0][1], "## Frontend\n\n", *groups[1][1], "## Backend and Data\n\n", *groups[2][1]]
-        self.write("README.md", self.readme_with(rows, sections))
+        self.three_categories()
         self.one_error("the plugin has 13 skills, at most 12", "When One Plugin Is Too Big")
 
     def test_a_skill_in_a_category_folder_is_an_error(self):
@@ -224,28 +239,13 @@ class RepoCheckTests(unittest.TestCase):
         self.write("CHANGELOG.md", "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n- Something.\n\n" + LINK)
         self.one_error("CHANGELOG.md: no version names `my-skill`")
 
-    def test_the_row_has_one_form(self):
-        for row in (ROW + " 0.1.0 |", ROW.replace(" Makes a thing |", ""), ROW.replace("[Docs](#docs)", "Docs"), ROW.replace("`my-skill`", "my-skill")):
-            self.write("README.md", README.replace(ROW, row))
-            self.assertIn("does not have the form | [Category](#category)", "\n".join(repo.check(self.root)))
-
-    def test_the_row_stays_one_line(self):
-        self.write("README.md", README.replace("Makes a thing |", "x" * 55 + " |"))
-        self.assertEqual(repo.check(self.root), [])
-        self.write("README.md", README.replace("Makes a thing |", "x" * 56 + " |"))
-        self.one_error("my-skill: the last column of the table has 56 characters")
-
-    def test_an_empty_line_in_the_table_is_an_error(self):
-        self.write("README.md", README.replace(ROW, "\n" + ROW))
-        self.assertIn("a row stands below the end of the table", "\n".join(repo.check(self.root)))
-
-    def test_a_heading_needs_an_empty_line_before_it(self):
-        self.write("README.md", README.replace("## Docs\n\n", "## Docs\n\nText.\n", 1))
-        self.one_error("needs an empty line before it")
-
     def test_a_category_stands_there_once(self):
-        self.write("README.md", README.replace("## Tests", "## Docs\n\n## Tests"))
-        self.assertIn("more than one ## section for Docs", "\n".join(repo.check(self.root)))
+        self.write("README.md", README.replace(section(), section() + title()))
+        self.assertIn("Docs is there more than once", "\n".join(repo.check(self.root)))
+
+    def test_a_title_or_button_nobody_sees_is_an_error(self):
+        self.write(".github/assets/button-old.svg", "<svg/>")
+        self.one_error("button-old.svg: the README does not show it")
 
     def test_the_changelog_links_to_its_version(self):
         text = (self.root / "CHANGELOG.md").read_text(encoding="utf-8")
@@ -362,9 +362,7 @@ class RepoCheckTests(unittest.TestCase):
                    json.dumps({"owner": {"url": "https://x.org/me"}, "plugins": plugins}))
 
     def test_a_split_plugin(self):
-        groups = [self.add_skills(4, c, f) for c, f in (("Docs", "extra"), ("Frontend", "page"), ("Backend and Data", "data"))]
-        sections = [*groups[0][1], "## Frontend\n\n", *groups[1][1], "## Backend and Data\n\n", *groups[2][1]]
-        self.write("README.md", self.readme_with([r for g in groups for r in g[0]], sections))
+        self.three_categories()
         docs = ["my-skill", *(f"extra-{i}" for i in range(4))]
         page, data = [f"page-{i}" for i in range(4)], [f"data-{i}" for i in range(4)]
         self.split(("docs", "0.1.0", docs), ("frontend", "0.1.0", page), ("backend-and-data", "0.1.0", data))
@@ -411,6 +409,14 @@ class RepoCheckTests(unittest.TestCase):
         self.write(".claude-plugin/marketplace.json", json.dumps(
             {"owner": {"url": "https://x.org/me"}, "plugins": [{"name": "my-hook", "source": "./plugins/my-hook"}]}))
         self.assertEqual(repo.check(self.root), [])
+        self.draw("my-hook-card", "my-hook-panel")
+        hook = section("my-hook").replace("docs/skills/", "docs/plugins/")
+        cards, sections = self.add_skills(1)
+        readme = README.replace(section(), section() + sections + hook)
+        self.write("README.md", readme.replace(card(), card() + cards + card("my-hook")))
+        self.assertEqual(repo.check(self.root), [])
+        self.write("README.md", readme.replace(card(), cards + card() + card("my-hook")))
+        self.one_error("the cards do not stand in the order of the sections")
 
     def test_more_test_files(self):
         self.write("tests/test_my_skill_windows.py", "")
@@ -427,10 +433,6 @@ class RepoCheckTests(unittest.TestCase):
         self.write("docs/guide.md", "# Guide\n\n[c](gone.md \"Title\")\n")
         self.one_error("links to gone.md")
 
-    def test_the_table_links_to_the_page(self):
-        self.write("README.md", README.replace("`](docs/skills/my-skill.md)", "`](#my-skill)"))
-        self.one_error("the table links to #my-skill")
-
     def test_what_a_removed_skill_leaves_is_an_error(self):
         for name in (".github/assets/old-one-wide.svg", ".github/assets/docs-structure-wide.svg", "tests/test_old_one.py", "tests/old-one/tasks.md"):
             self.write(name, "")
@@ -440,15 +442,6 @@ class RepoCheckTests(unittest.TestCase):
         self.write(".github/assets/header-narrow.svg", "")
         self.write("tests/test_skill_tools.py", "")
         self.assertEqual(repo.check(self.root), [])
-
-    def test_rows_of_one_category_stand_together(self):
-        docs, docs_sections = self.add_skills(1)
-        other, other_sections = self.add_skills(1, "Frontend", "page")
-        sections = [*docs_sections, "## Frontend\n\n", *other_sections]
-        self.write("README.md", self.readme_with([*docs, *other], sections))
-        self.assertEqual(repo.check(self.root), [])
-        self.write("README.md", self.readme_with([*other, *docs], sections))
-        self.one_error("do not stand together")
 
     def test_a_dead_link_in_the_docs_is_an_error(self):
         self.write("docs/guide.md", "# Guide\n\n[a](https://example.com/x) [b](#guide) [c](gone.md)\n")

@@ -9,5 +9,8 @@ node_modules/
 .DS_Store
 Thumbs.db
 
+# the PNGs that tools/draw_pictures.py makes to check the pictures by
+tools/look/
+
 # local Claude Code project config
 .claude/

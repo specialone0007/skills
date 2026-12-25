@@ -2,7 +2,7 @@
 
     python tools/check_repo.py [repository folder] [--base <commit>]
 
-What a skill needs is listed in docs/skill-structure.md, "Adding A Skill To This Repository".
+What a skill needs is listed in docs/adding-a-skill.md.
 With --base, a skill that this branch changed needs a version the commit does not have.
 Prints one line per problem. Exit 0 means none, 1 means some.
 """
@@ -16,16 +16,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Text of a skill's block in the README, without its picture. The rest belongs on its page.
+# Text of a skill's section in the README, without its picture. The rest belongs on its page.
 BLOCK_CHARS = 1_000
-# Skills of one category whose blocks may stand open in the README. More are folded away.
+# Skills of one category whose sections may stand open in the README. More are folded away.
 CATEGORY_BLOCKS = 5
-# The last column of the README table, so that each row stays one line.
-ROW_CHARS = 55
-# docs/skill-structure.md, "When One Plugin Is Too Big"
+# docs/adding-a-skill.md, "When One Plugin Is Too Big"
 PLUGIN_SKILLS = 12
 # Tests of this folder's own scripts. Every other test_*.py belongs to a skill or to a folder in plugins/.
-TOOL_TESTS = ("test_draw_pictures.py", "test_repo_check.py", "test_skill_tools.py")
+TOOL_TESTS = ("test_kit.py", "test_repo_check.py", "test_skill_tools.py")
 # Where someone would look for a skill first. One shows in the README once it has a skill.
 CATEGORIES = [
     "Git and Pull Requests",
@@ -38,9 +36,9 @@ CATEGORIES = [
 PICTURES = ("wide", "narrow")
 # A way out of the skill's own folder. `npx skills` installs that folder alone, so the file would be missing.
 OUTSIDE = re.compile(r"CLAUDE_PLUGIN_ROOT|(?:\.\./)+[\w./-]+")
-HEAD = "| Category | Skill | What It Does |"
-ROW = re.compile(r"\| *\[([^\]]+)\]\(#([\w-]+)\) *\| *\[`([\w-]+)`\]\(([^)\s]+)\) *\| *\S.*? *\|")
-ROW_FORM = "| [Category](#category) | [`skill`](docs/skills/skill.md) | What it does |"
+# The README's titles are pictures, so a section starts with a paragraph that has a name instead of a heading.
+START = re.compile(r'(?m)^<p id="([\w-]+)">')
+CARD = re.compile(r'(?s)<a href="#([\w-]+)">(?:(?!</a>).)*?-card-(?:(?!</a>).)*</a>')
 FENCE = re.compile(r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[`~]*\s*$")
 PICTURE = re.compile(r"(?s)<picture>.*?</picture>")
 INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
@@ -57,8 +55,9 @@ def anchor(title: str) -> str:
 
 
 def anchors(text: str) -> set[str]:
-    """GitHub numbers a heading that is there more than once: settings, settings-1."""
-    found: set[str] = set()
+    """The headings and the other places with a name. GitHub numbers a heading that is there more than once:
+    settings, settings-1."""
+    found: set[str] = set(re.findall(r'<\w+ id="([\w-]+)"', text))
     for title in re.findall(r"(?m)^#{1,6} +(.+?) *#*$", text):
         name = plain = anchor(title)
         count = 0
@@ -69,15 +68,12 @@ def anchors(text: str) -> set[str]:
     return found
 
 
-def blocks(text: str, level: int) -> dict[str, str]:
-    """The text under each heading of this level, by the heading's anchor. It ends at the next
-    heading of this level or a higher one."""
-    found: dict[str, str] = {}
-    for part in re.split(r"(?m)^(?=#{1,%d} )" % level, text):
-        head = re.match(r"(#+) +(.+?) *(?:\n|$)", part)
-        if head and len(head[1]) == level:
-            found[anchor(head[2])] = part[head.end():]
-    return found
+def sections(readme: str) -> list[tuple[str, str, bool]]:
+    """The name and the text of each section, and whether it stands inside <details>."""
+    starts = list(START.finditer(readme))
+    ends = [m.start() for m in starts[1:]] + [len(readme)]
+    return [(m[1], readme[m.start():end], readme[:m.start()].count("<details") > readme[:m.start()].count("</details>"))
+            for m, end in zip(starts, ends)]
 
 
 def check_picture(text: str, name: str, before: str) -> list[str]:
@@ -109,20 +105,15 @@ def check_links(file: Path) -> list[str]:
     return errors
 
 
-def check_block(block: str, name: str, before: str, page: str) -> list[str]:
-    errors = check_picture(block, name, before)
-    if f"]({page})" not in block:
-        errors.append(f"does not link to {page}")
-    size = len(re.sub(r"<[^>]*>", "", PICTURE.sub("", block)).strip())
+def check_section(section: str, name: str) -> list[str]:
+    page = f"docs/skills/{name}.md"
+    errors = check_picture(section, f"{name}-panel", "")
+    if not re.search(r'(?s)<a href="%s">\s*<picture>' % re.escape(page), section):
+        errors.append(f"the picture does not link to {page}")
+    size = len(re.sub(r"<[^>]*>", "", PICTURE.sub("", section)).strip())
     if size > BLOCK_CHARS:
         errors.append(f"{size:,} characters, at most {BLOCK_CHARS:,} are allowed: move the detail to {page}")
     return errors
-
-
-def folded(section: str) -> bool:
-    """Whether every block of the section stands inside <details>."""
-    starts = [m.start() for m in re.finditer(r"(?m)^### ", section)]
-    return all(section[:i].count("<details") > section[:i].count("</details>") for i in starts)
 
 
 def releases(root: Path) -> dict[str, str]:
@@ -243,86 +234,63 @@ def check_plugins(root: Path, names: list[str], categories: dict[str, list[str]]
                for place, version in versions.items() if version != newest]
     errors += [f"{plugin} has {count} skills, at most {PLUGIN_SKILLS} are allowed: split "
                f"{'the category in two' if plugin in categories else 'it'}, "
-               'as docs/skill-structure.md says under "When One Plugin Is Too Big"'
+               'as docs/adding-a-skill.md says under "When One Plugin Is Too Big"'
                for plugin, count in counts.items() if count > PLUGIN_SKILLS]
     if newest and not re.search(r"(?m)^\[%s\]: \S+/v%s$" % ((re.escape(newest),) * 2), read(root / "CHANGELOG.md")):
         errors.append(f"CHANGELOG.md: the list of links at the end lacks [{newest}]")
     return errors
 
 
-def table_rows(readme: str) -> tuple[list[tuple[str, ...]], list[str]]:
-    """The rows of the skills table, and what is wrong with its form."""
-    lines = [line.rstrip() for line in readme.split("\n")]
-    if lines.count(HEAD) != 1:
-        return [], [f"README.md: the table of skills starts with one line {HEAD}"]
-    start = lines.index(HEAD) + 2
-    end = next((i for i in range(start, len(lines)) if not lines[i].startswith("|")), len(lines))
-    rows, errors = [], []
-    for line in lines[start:end]:
-        match = ROW.fullmatch(line)
-        if match and line.count("|") == 4:
-            rows.append(match.groups())
-            size = len(line.split("|")[3].strip())
-            if size > ROW_CHARS:
-                errors.append(f"README.md: {match[3]}: the last column of the table has {size} characters, "
-                              f"at most {ROW_CHARS} are allowed")
+def by_category(names: list[str], readme: str) -> dict[str, list[str]]:
+    """The skills whose section stands under each category, by the category's name in a link."""
+    known, found, category = set(map(anchor, CATEGORIES)), {}, ""
+    for name, _, _ in sections(readme):
+        if name in names:
+            found.setdefault(category, []).append(name)
         else:
-            errors.append(f"README.md: the row {line[:70]!r} does not have the form {ROW_FORM}")
-    if any(re.match(r"\s*\|.*\]\(docs/skills/", line) for line in lines[end:]):
-        errors.append("README.md: a row stands below the end of the table: take out the empty line before it")
-    return rows, errors
+            category = name if name in known else ""
+            if category:
+                found.setdefault(category, [])
+    return found
 
 
 def check_catalogue(root: Path, names: list[str], readme: str) -> list[str]:
-    """The table, the categories and the block of every skill."""
-    rows, errors = table_rows(readme)
-    sections = blocks(readme, 2)
+    """The card and the section of every skill, and the title of every category. What a plugin of its own shows is free."""
+    errors, plugins = [], own_plugins(root)
+    cards = [m[1] for m in CARD.finditer(readme)]
+    for match in CARD.finditer(readme):
+        if match[1] in names:
+            errors += [f"README.md: the card of {match[1]}: {e}" for e in check_picture(match[0], f"{match[1]}-card", "")]
+        elif match[1] not in plugins:
+            errors.append(f"README.md: there is a card for {match[1]}, which is no skill or plugin here")
+    parts = sections(readme)
+    listed = [name for name, _, _ in parts]
     known = {anchor(title): title for title in CATEGORIES}
-    listed: dict[str, list[str]] = {}
-    order, seen = [], set()
-    for title, category, name, link in rows:
-        if name not in names:
-            errors.append(f"README.md: the table lists {name}, which is no skill here")
-            continue
-        if name in seen:
-            errors.append(f"README.md: the table lists {name} more than once")
-            continue
-        seen.add(name)
-        if link != f"docs/skills/{name}.md":
-            errors.append(f"README.md: {name}: the table links to {link}, not to docs/skills/{name}.md")
-        if known.get(category) != title:
-            errors.append(f"README.md: {name}: the category [{title}](#{category}) is not one of: {', '.join(CATEGORIES)}")
-            continue
-        order.append(category)
-        listed.setdefault(category, []).append(name)
-    errors += [f"README.md: the table has no row for {name}" for name in names if name not in seen]
+    for name in names:
+        for what, count in (("card", cards.count(name)), ("section", listed.count(name))):
+            if count != 1:
+                errors.append(f"README.md: {name} has {count or 'no'} {what}{'s' if count > 1 else ''}")
     history = "".join(releases(root).values())
     errors += [f"CHANGELOG.md: no version names `{name}`" for name in names if history and f"`{name}`" not in history]
-    if any(category in order[:i] and order[i - 1] != category for i, category in enumerate(order)):
-        errors.append("README.md: the rows of one category do not stand together in the table")
-
-    twice = [anchor(h) for h in re.findall(r"(?m)^## +(.+?) *$", readme)]
-    errors += [f"README.md: there is more than one ## section for {known[c]}" for c in known if twice.count(c) > 1]
-    if re.search(r"[^\n]\n### ", readme):
-        errors.append("README.md: a ### heading needs an empty line before it, or GitHub shows it as plain text")
-    for category, members in listed.items():
-        title = known[category]
-        if category not in sections:
-            errors.append(f"README.md: there is no ## section for {title}")
-            continue
-        found = blocks(sections[category], 3)
-        for name in members:
-            if name not in found:
-                errors.append(f"README.md: there is no section for {name} under {title}")
-            else:
-                errors += [f"README.md: {name}: {e}"
-                           for e in check_block(found[name], name, "", f"docs/skills/{name}.md")]
-        errors += [f"README.md: {title}: the section {name} is no skill of this category"
-                   for name in found if name not in members]
-        if len(members) > CATEGORY_BLOCKS and not folded(sections[category]):
-            errors.append(f"README.md: {title}: {len(members)} skills, and more than {CATEGORY_BLOCKS} "
+    for name, text, _ in parts:
+        if name in names:
+            errors += [f"README.md: {name}: {e}" for e in check_section(text, name)]
+        elif f"{name}-panel-" in text and name not in plugins:
+            errors.append(f"README.md: there is a section for {name}, which is no skill or plugin here")
+        elif name in known:
+            errors += [f"README.md: {known[name]}: {e}" for e in check_picture(text, f"section-{name}", "")]
+    errors += [f"README.md: {known[c]} is there more than once" for c in known if listed.count(c) > 1]
+    for category, members in by_category(names, readme).items():
+        if not category:
+            errors.append(f"README.md: {', '.join(members)}: under no category. There are: {', '.join(CATEGORIES)}")
+        elif not members:
+            errors.append(f"README.md: {known[category]} has a title but no skill")
+        elif len(members) > CATEGORY_BLOCKS and not all(inside for name, _, inside in parts if name in members):
+            errors.append(f"README.md: {known[category]}: {len(members)} skills, and more than {CATEGORY_BLOCKS} "
                           "are folded into one <details> block")
-    errors += [f"README.md: {known[c]} has a section but no skill" for c in sections if c in known and c not in listed]
+    in_order, cards = ([name for name in found if name in names] for found in (listed, cards))
+    if sorted(cards) == sorted(in_order) and cards != in_order:
+        errors.append("README.md: the cards do not stand in the order of the sections")
     return errors
 
 
@@ -335,8 +303,12 @@ def check_leftovers(root: Path, names: list[str]) -> list[str]:
     plugins = own_plugins(root)
     # A skill can have more pictures. A category has only these, or "Docs" would claim every docs-*.svg.
     shared = {f"{name}-{kind}" for name in ["header", *map(anchor, CATEGORIES)] for kind in PICTURES}
+    readme = read(root / "README.md")
     for file in sorted((root / ".github" / "assets").glob("*.svg")):
-        if file.stem not in shared and not any(file.stem.startswith(f"{name}-") for name in [*names, *plugins]):
+        if file.stem.startswith(("section-", "button-")):
+            if file.name not in readme:
+                errors.append(f".github/assets/{file.name}: the README does not show it")
+        elif file.stem not in shared and not any(file.stem.startswith(f"{name}-") for name in [*names, *plugins]):
             errors.append(f".github/assets/{file.name}: there is no skill, category or plugin with this name")
     stems = [f"test_{name.replace('-', '_')}" for name in [*names, *plugins]]
     errors += [f"tests/{p.name}: name it test_<skill>.py or test_<skill>_<topic>.py, after a skill that is here"
@@ -399,10 +371,7 @@ def check(root: Path, base: str | None = None) -> list[str]:
     readme = read(root / "README.md")
     errors += check_catalogue(root, names, readme)
     errors += check_leftovers(root, names)
-    categories: dict[str, list[str]] = {}
-    for _, category, name, *_ in table_rows(readme)[0]:
-        categories.setdefault(category, []).append(name)
-    errors += check_plugins(root, names, categories)
+    errors += check_plugins(root, names, by_category(names, readme))
     errors += check_version(root, base)
     for file in [root / "README.md", *sorted((root / "docs").rglob("*.md"))]:
         errors += [f"{file.relative_to(root).as_posix()}: {e}" for e in check_links(file)]
@@ -410,7 +379,7 @@ def check(root: Path, base: str | None = None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Checks that every skill has its README block, page and tests.")
+    parser = argparse.ArgumentParser(description="Checks that every skill has its README card and section, page and tests.")
     parser.add_argument("root", nargs="?", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--base", metavar="COMMIT", help="the main branch before this change")
     options = parser.parse_args(argv)
@@ -420,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     for line in errors:
         print(f"error: {line}")
     if not errors:
-        print("ok: every skill has its README block, its page and its tests")
+        print("ok: every skill has its card and section in the README, its page and its tests")
     return 1 if errors else 0
 
 
