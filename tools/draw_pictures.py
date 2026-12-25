@@ -3,8 +3,11 @@
     python tools/draw_pictures.py [name ...]
 
 Without a name it draws all of them into .github/assets/, each as <name>-wide.svg (900 wide)
-and <name>-narrow.svg (376 wide, for phones). A new picture is a function at the end of this
-file. Look at every picture after drawing it: the script does not notice text that is too long.
+and <name>-narrow.svg (376 wide, for phones). A skill has a picture for its page, and two more for
+the README that are made here: <name>-panel, the same picture under the skill's title, and
+<name>-card, the small one at the top. The README's section titles and buttons are pictures too.
+A new skill is a function at the end of this file and an entry in SKILLS. Look at every picture
+after drawing it: the script does not notice text that is too long.
 
 Needs PyMuPDF (`pip install pymupdf`), Edge, Chrome or Chromium, and the internet for the fonts.
 GitHub loads no web fonts inside a picture, so the browser sets each text once and this script
@@ -12,7 +15,7 @@ turns it into shapes. What the picture says stands in its <title> and <desc>.
 
 The rules:
 - Red is the main thing. One main box per picture, and it is the only box filled with a colour.
-  The logo, the frame and a heat map are the only other red.
+  The logo, the frame, a heat map and the arrow of something to click are the only other red.
 - A thing keeps its colour in every picture, unless it is the main thing.
 - No meaning, no colour. A side bar marks the main box or a group, and steps have none.
 - Shapes are solid: filled, without an outline, and big enough to stay sharp on GitHub. A wire
@@ -24,7 +27,8 @@ The rules:
 - Text is 16 or more, and the words to read first are 17 or more, close to the README's own text.
 - No glow, no texture, no 3D, no brackets around the corners.
 - The header shows this repository's own version of the logo: the fox in the red hood, with nine tails. In
-  Japanese legend, a fox grows more tails as it gains wisdom. It stands in no other picture.
+  Japanese legend, a fox grows more tails as it gains wisdom. It stands in no other picture. The title of
+  a section shows only its tails, and the title of a category an icon and a side bar in its colour.
 """
 from __future__ import annotations
 
@@ -486,21 +490,23 @@ def pr_critic() -> tuple[Picture, Picture]:
     wide = Picture(900, 388, title, desc)
     wide.text(36, 47, heading, 19, weight=700, font=TITLE)
     wide.text(304, 47, note, 17, LIGHT_GREY)
-    wide.text(36, 88, enough, 17, LIGHT_GREY)
+    wide.text(438, 88, enough, 17, LIGHT_GREY, align="end")
     wide.line("M36 100H446", GREY, 2)
     # The critics climb to the line of a good score. Your agent stays below them and takes part in every round.
-    for i, (score, up, down) in enumerate(((5, "PR", "6 problems"), (7, "fixes", "2 problems"), (9, "fixes", ""))):
+    for i, (score, up, down) in enumerate(((5, "PR", "6 problems"), (7, "6 fixes", "2 problems"), (9, "2 fixes", ""))):
         x, y = 36 + 208 * i, 148 - 24 * i
         card(wide, x, y, 192, f"Critic {i + 1}", "fresh agent", score)
         wide.arrow(x + 32, 275, x + 32, y + height + 5)
         wide.text(x + 45, 256, up, 17, LIGHT_GREY)
         if down:
-            wide.arrow(x + 98, y + height + 5, x + 98, 275)
-            wide.text(x + 111, 256, down, 17, LIGHT_GREY)
+            wide.arrow(x + 114, y + height + 5, x + 114, 275)
+            wide.text(x + 126, 256, down, 17, LIGHT_GREY)
     card(wide, 36, 280, 608, "Your agent", "did the work, stays for every round")
     wide.arrow(649, 136, 675, 136)
     card(wide, 680, 100, 184, "One comment", "on the pull request")
     wide.arrow(712, 177, 712, 275)
+    wide.text(725, 221, "what is fixed", 17, LIGHT_GREY)
+    wide.text(725, 244, "and what is left", 17, LIGHT_GREY)
     card(wide, 680, 280, 184, "You decide", "whether to merge")
 
     narrow = Picture(376, 660, title, desc)
@@ -509,7 +515,8 @@ def pr_critic() -> tuple[Picture, Picture]:
     cards = [("Critic 1", "fresh agent", 5, "your agent fixes 6 problems"),
              ("Critic 2", "another fresh agent", 7, "your agent fixes 2 problems"),
              ("Critic 3", "another fresh agent", 9, enough),
-             ("One comment", "on the pull request", 0, ""), ("You decide", "whether to merge", 0, "")]
+             ("One comment", "on the pull request", 0, "what is fixed and what is left"),
+             ("You decide", "whether to merge", 0, "")]
     for i, (name, what, score, then) in enumerate(cards):
         y = 96 + 116 * i
         card(narrow, 24, y, 328, name, what, score, 46)
@@ -572,18 +579,161 @@ def github_recap() -> tuple[Picture, Picture]:
     return wide, narrow
 
 
-PICTURES = {"header": header, "git-and-pull-requests": git_and_pull_requests,
-            "tidy-commits": tidy_commits, "pr-critic": pr_critic, "github-recap": github_recap}
+# The README's cards, titles and buttons
+
+def tidy_icon(p: Picture, x: float, y: float) -> None:
+    for i in range(3):
+        row = y + 7 + 15 * i
+        p.line(f"M{x + 7} {row}H{x + 40}" if i == 1 else f"M{x + 7} {row}H{x + 18}L{x + 33} {y + 22}", CYAN)
+        p.diamond(x + 7, row, CYAN, 7)
+    p.diamond(x + 41, y + 22, CYAN, 14)
+
+
+def critic_icon(p: Picture, x: float, y: float) -> None:
+    p.shape(f"M{x} {y}H{x + 44}L{x + 54} {y + 10}V{y + 34}H{x + 24}L{x + 12} {y + 46}V{y + 34}H{x}Z", CYAN)
+    p.line(f"M{x + 16} {y + 17}L{x + 24} {y + 25}L{x + 39} {y + 10}", PAGE, 5)
+
+
+def recap_icon(p: Picture, x: float, y: float) -> None:
+    p.shape(f"M{x} {y}H{x + 48}L{x + 58} {y + 10}V{y + 44}H{x + 10}L{x} {y + 34}Z", SOFT_WHITE)
+    for i, top in enumerate((24, 17, 10)):
+        p.shape(f"M{x + 13 + 12 * i} {y + top}h8V{y + 35}h-8Z", PAGE)
+
+
+def git_icon(p: Picture, x: float, y: float) -> None:
+    p.line(f"M{x + 9} {y + 8}V{y + 40}", CYAN)
+    p.line(f"M{x + 9} {y + 34}L{x + 17} {y + 26}H{x + 34}L{x + 42} {y + 18}V{y + 8}", CYAN)
+    for right, down in ((9, 6), (9, 40), (42, 6)):
+        p.diamond(x + right, y + down, CYAN, 9)
+
+
+def video_icon(p: Picture, x: float, y: float) -> None:
+    p.shape(f"M{x} {y}H{x + 48}L{x + 58} {y + 10}V{y + 44}H{x + 10}L{x} {y + 34}Z", SOFT_WHITE)
+    p.shape(f"M{x + 22} {y + 10}L{x + 41} {y + 22}L{x + 22} {y + 34}Z", PAGE)
+
+
+def go(p: Picture, x: float, y: float) -> None:
+    """The red arrow of everything that can be clicked. Its tip stands at x."""
+    p.line(f"M{x - 20} {y}H{x - 6}", RED)
+    p.shape(f"M{x - 8} {y - 8}L{x} {y}L{x - 8} {y + 8}Z", RED)
+
+
+def tails(p: Picture, x: float, y: float, k: float) -> None:
+    """The ends of five of the fox's tails. They rise from behind the lower edge."""
+    edge = f"M1.5 1.5H{p.width - 20.75}L{p.width - 1.5} 20.75V{p.height - 1.5}H1.5Z"
+    p.parts.append(f'<clipPath id="c"><path d="{edge}"/></clipPath><g clip-path="url(#c)">')
+    straight = [[(a - 128, b) for a, b in whole(*right)[0]] for right in (
+        ((137.4, 0), (166, 138.8), (175, 211), (164, 254), (128, 297)),
+        ((137.4, 0), (166, 138.8), (175, 211), (152, 200), (128, 226)),
+        ((128, 218), (152, 192), (175, 211), (164, 254), (128, 297)))]
+    for angle in (-52, -26, 26, 52, 0):
+        sin, cos, side = math.sin(math.radians(angle)), math.cos(math.radians(angle)), -1 if angle < 0 else 1
+        tail, red, end = ([(x + k * (side * a * cos + b * sin), y - k * (b * cos - side * a * sin)) for a, b in part]
+                          for part in (TAIL if angle else straight))
+        p.gap([tail], k)
+        p.polygons([red], DEEP_RED)
+        p.polygons([end], SOFT_WHITE)
+    p.parts.append("</g>")
+
+
+def section(title: str, icon=None, size: tuple[int, int] = (0, 0), color: str = "") -> tuple[Picture, Picture]:
+    """The title of a part of the README. A category has an icon, of this size, and a side bar in its colour."""
+    drawn = []
+    for width, height, x, letters, k, middle in ((900, 68, 36, 31, .28, 804), (376, 60, 24, 23, .23, 330)):
+        p = Picture(width, height, title, f"Section: {title}")
+        if icon:
+            left, top = width - x - size[0] * .84, (height - size[1] * .84) / 2
+            p.parts.append(f'<g transform="translate({num(left)} {num(top)}) scale(.84)">')
+            icon(p, 0, 0)
+            p.parts.append("</g>")
+            p.shape(f"M.75 .75H9V{num(height - 12.5)}L.75 {num(height - 20.75)}Z", color)
+        else:
+            tails(p, middle, height + 127 * k, k)
+        p.text(x, height / 2 + letters * .345, title, letters, weight=700, font=TITLE)
+        drawn.append(p)
+    return drawn[0], drawn[1]
+
+
+def card(name: str, icon, first: str, second: str, short: str) -> tuple[Picture, Picture]:
+    """The wide one stands three in a row, and the narrow one is a row of its own. The space to the next card is
+    part of the picture. GitHub's text is 823 wide on a screen of 1280, so three may take no more than that.
+    The narrow one has room for `short` only."""
+    wide = Picture(267, 142, name, f"{first} {second}")
+    icon(wide, 22, 22)
+    wide.text(92, 52, name, 21, weight=700, font=TITLE)
+    wide.text(22, 96, first, 16, LIGHT_GREY)
+    wide.text(22, 118, second, 16, LIGHT_GREY)
+    go(wide, 245, 113)
+    wide.width += 6
+
+    narrow = Picture(376, 88, name, f"{first} {second}")
+    icon(narrow, 24, 22)
+    narrow.text(96, 39, name, 20, weight=700, font=TITLE)
+    narrow.text(96, 64, short, 16, LIGHT_GREY)
+    go(narrow, 352, 33)
+    narrow.height += 10
+    return wide, narrow
+
+
+def panel(title: str, pictures: tuple[Picture, Picture]) -> tuple[Picture, Picture]:
+    """A skill's pictures, unchanged, under a row with its title that says where a click leads."""
+    drawn = []
+    for picture, x, down, letters, small in zip(pictures, (36, 24), (60, 56), (25, 22), (17, 16)):
+        p = Picture(picture.width, picture.height + down, picture.title, picture.desc)
+        p.text(x, down - 18, title, letters, weight=700, font=TITLE)
+        p.text(p.width - x - 32, down - 19, "How It Works", small, weight=500, align="end")
+        go(p, p.width - x, down - 24.5)
+        p.line(f"M1.5 {down + 4}H{p.width - 1.5}", FRAME, 1.5)
+        p.parts += [f'<g transform="translate(0 {down})">', *picture.parts[1:], "</g>"]
+        drawn.append(p)
+    return drawn[0], drawn[1]
+
+
+def button(words: str, width: int) -> Picture:
+    p = Picture(width, 40, words, words)
+    right = width - .75
+    p.parts = []
+    p.shape(f"M.75 .75H{right - 10}L{right} 10.75V39.25H10.75L.75 29.25Z", PAGE, FRAME, 1.5)
+    p.text(16, 25.5, words, 16, weight=500)
+    go(p, width - 16, 20)
+    return p
+
+
+# Each skill's title, its picture, and what stands on its card.
+SKILLS = {
+    "tidy-commits": ("Tidy Commits", tidy_commits, tidy_icon, "Turns a pile of small commits", "into a few logical ones",
+                     "Many commits into a few"),
+    "pr-critic": ("PR Critic", pr_critic, critic_icon, "Reviews a pull request, gets", "it fixed and scores it",
+                  "Reviews, fixes and scores a PR"),
+    "github-recap": ("GitHub Recap", github_recap, recap_icon, "Makes a short video of", "your year on GitHub",
+                     "Your GitHub year as a video"),
+}
+SECTIONS = {"install": ("Install",), "git-and-pull-requests": ("Git and Pull Requests", git_icon, (49, 46), CYAN),
+            "videos-and-posts": ("Videos and Posts", video_icon, (58, 44), SOFT_WHITE),
+            "how-the-skills-are-built": ("How the Skills Are Built",)}
+BUTTONS = {"skill-structure": ("Skill Structure", 166), "about-the-installer": ("About the Installer", 194),
+           "open-an-issue": ("Open an Issue", 166), "changelog": ("Changelog", 139), "linkedin": ("LinkedIn", 125)}
+
+
+def pictures() -> dict[str, Picture]:
+    """Every picture by the name of its file."""
+    pairs = {"header": header(), "git-and-pull-requests": git_and_pull_requests()}
+    for name, (title, draw, *rest) in SKILLS.items():
+        pairs |= {name: draw(), f"{name}-panel": panel(title, draw()), f"{name}-card": card(name, *rest)}
+    pairs |= {f"section-{name}": section(*rest) for name, rest in SECTIONS.items()}
+    found = {f"{name}-{kind}": picture for name, pair in pairs.items() for kind, picture in zip(("wide", "narrow"), pair)}
+    return found | {f"button-{name}": button(*rest) for name, rest in BUTTONS.items()}
 
 
 def main() -> None:
-    names = sys.argv[1:] or list(PICTURES)
-    if unknown := [name for name in names if name not in PICTURES]:
-        sys.exit(f"No picture is called {', '.join(unknown)}. There are: {', '.join(PICTURES)}")
-    drawn = {f"{name}-{kind}": picture for name in names
-             for kind, picture in zip(("wide", "narrow"), PICTURES[name]())}
+    drawn, names = pictures(), sys.argv[1:]
+    if unknown := [name for name in names if not any(f"{file}-".startswith(f"{name}-") for file in drawn)]:
+        sys.exit(f"No picture is called {', '.join(unknown)}. There are: {', '.join(drawn)}")
+    if names:
+        drawn = {file: p for file, p in drawn.items() if any(f"{file}-".startswith(f"{name}-") for name in names)}
     texts = {(part[6], part[5], part[2]) for picture in drawn.values() for part in picture.parts
              if isinstance(part, tuple)}
+    texts.add((TITLE, 700, "Skills"))  # set_texts() looks for this font to see that the fonts loaded
     outlines = set_texts(sorted(texts))
     for name, picture in drawn.items():
         file = ASSETS / f"{name}.svg"

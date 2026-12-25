@@ -9,10 +9,11 @@ read about it sits next to that, in the same places for every skill:
 | Where | What |
 | --- | --- |
 | `skills/<name>/` | The skill, laid out as [skill-structure.md](skill-structure.md) says. Directly in `skills/`, never in a folder for its category |
-| `README.md`, the table | One row: category, skill with a link to its page, and what it does in at most 55 characters, so that the row stays one line |
-| `README.md`, a `###` section under its category's `##` section | The picture, two or three sentences that say what the picture does not, and one line with how to ask for it, what it needs and the link to its page. At most 1,000 characters without the picture |
+| `README.md`, the cards at the top | One card: a small picture with the name and what the skill does in a few words, which leads to its section. The cards stand in the order of the sections |
+| `README.md`, a section under its category's title | The panel, which is the picture under the skill's title and leads to its page. Then two or three sentences that say what the picture does not, and one line with how to ask for it and what it needs. At most 1,000 characters without the picture |
 | `docs/skills/<name>.md` | Its page: the same picture, how it works, what it guarantees, its settings |
 | `.github/assets/<name>-wide.svg`, `-narrow.svg` | The picture: what this skill does, at a glance. The narrow one is for phones |
+| `<name>-panel-…`, `<name>-card-…`, in the same folder | The panel and the card for the README. The drawing script makes them |
 | `tests/<name>/tasks.md` | The three tasks from [Testing A Skill](skill-structure.md#testing-a-skill) |
 | `tests/test_<name>.py` | Tests, when the skill has scripts. Hyphens become underscores. More files are named `test_<name>_<topic>.py`, and all of them sit directly in `tests/`, or they never run |
 | `CHANGELOG.md` | An entry under a new version that names the skill in backticks, and the version's link at the end of the file |
@@ -25,7 +26,12 @@ it, so a pull request with a piece missing fails. It cannot judge what is writte
 sentences in the section, what the page and the tasks say, and whether the picture is right. Read
 those yourself.
 
-**Titles.** The title of the section and the page is the folder's name in words:
+**The README has no text headings.** Its titles are pictures too, each in a paragraph with a name to
+link to: `<p id="tidy-commits">`. A heading that holds only a picture leaves an empty line in GitHub's list
+of contents. A link on its own is a button, since GitHub decides the colour of text links. Give every
+picture an `alt` text that says what it shows: screen readers and search get nothing else.
+
+**Titles.** The title of the panel and the page is the folder's name in words:
 `pr-critic` is "PR Critic". Spell out "and", and leave out `/` and `&`. In a category's name "and"
 stays lowercase.
 
@@ -37,17 +43,19 @@ to a plugin's hooks or to its list of skills needs a new version for the same re
 the check does not see that one.
 
 Merge one pull request at a time, and give each its version last, right before its merge. The
-ones that wait then meet the new main branch: put both rows and both changelog entries in, and
+ones that wait then meet the new main branch: put both skills and both changelog entries in, and
 take the next version.
 
 **A skill stands alone.** `npx skills` installs one skill's folder and nothing around it. So
 in this repository skills share no files: copy the file into each skill that needs it.
 
-**Pictures.** Add a function to `tools/draw_pictures.py`, next to the one for `tidy-commits`, and
-run the script: it draws the wide file (900) and the narrow one (376). The colours and the rules
-stand at the top of the script, and the design is the same on a light and a dark page. The layout
-is the skill's own: it shows what sets this skill apart, and never copies another skill's picture.
-Then copy the block of `tidy-commits` in the README and change it.
+**Pictures.** Add a function to `tools/draw_pictures.py`, next to the one for `tidy-commits`, and an
+entry in `SKILLS` with the title, an icon and the words for the card. Then run the script: it draws the
+picture, the panel and the card, each for a wide page (900) and for phones (376). A new category also gets
+an entry in `SECTIONS`, and a new link one in `BUTTONS`. The colours and the rules stand at the top of the
+script, and the design is the same on a light and a dark page. The layout of the picture is the
+skill's own: it shows what sets this skill apart, and never copies another skill's picture. Then copy
+the card and the section of `tidy-commits` in the README and change them.
 
 **Tests.** `python -m unittest discover -s tests -v` runs them all on your own computer. CI runs
 them when a pull request changes more than documents and pictures. All of them
@@ -63,7 +71,7 @@ picture of its own, named like the category's link: `git-and-pull-requests-wide.
 on the pages of its skills, and in the README only once the category has two. When it shows a
 skill as coming next, update it when that skill arrives.
 
-**Many skills.** The table always lists every skill, and every skill keeps its section and
+**Many skills.** The cards always show every skill, and every skill keeps its section and
 its picture in the README. When a category has more than five, all of its sections are
 folded into one `<details>` block, so that the page stays short and nothing has to move.
 
@@ -109,7 +117,7 @@ skills, and there is no `hooks/` folder at the top. It gets a plugin of its own:
 
 - `plugins/<name>/`, with its own `.claude-plugin/plugin.json` and version, and the hook in `hooks/`
 - An entry in `.claude-plugin/marketplace.json` with `"source": "./plugins/<name>"`
-- In the README, a `###` section under `## Hooks`, after the categories: what it does, when it
+- In the README, a section under a title "Hooks", after the categories: what it does, when it
   runs, how to install it and how to switch it off
 - Its page in `docs/plugins/<name>.md`, its pictures `.github/assets/<name>-*.svg`, and its
   tests in `tests/test_<name>.py`
