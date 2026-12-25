@@ -12,7 +12,7 @@ You decide the grouping and the messages. `scripts/tidy.py` does every Git step,
 nothing is rebuilt by hand.
 
 Related, where it is installed: use `pr-critic` when the ask is a review of a pull request
-or a whole branch, not its grouping. Tidy unpushed commits before a review, not after it.
+or a whole branch, not its grouping. Tidy before a `pr-critic` run: its commits keep their SHAs.
 
 Needs: Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
 Windows that is the bash that comes with Git for Windows.

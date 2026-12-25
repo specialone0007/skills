@@ -13,7 +13,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 
 ### Changed
 
-- `tidy-commits`: says to tidy unpushed commits before a review, not after it.
+- `tidy-commits`: says to tidy unpushed commits before a `pr-critic` run, because the commits that run makes keep their SHAs.
 - `pr-critic`: [its page](docs/skills/pr-critic.md) now says what one review costs, what happens when your agent disagrees with a finding, and when a key stops the push.
 
 ## [0.3.0] - 2026-12-25
