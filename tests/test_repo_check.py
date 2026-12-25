@@ -166,8 +166,8 @@ class RepoCheckTests(unittest.TestCase):
         (self.root / "docs/skills/old-skill.md").unlink()
         self.write("README.md", README.replace(card(), card("old-skill") + card()).replace(section(), section("old-skill") + section()))
         errors = "\n".join(repo.check(self.root))
-        self.assertIn("there is a card for old-skill, which is no skill here", errors)
-        self.assertIn("there is a section for old-skill, which is no skill here", errors)
+        self.assertIn("there is a card for old-skill, which is no skill or plugin here", errors)
+        self.assertIn("there is a section for old-skill, which is no skill or plugin here", errors)
 
     def test_the_category_is_one_of_the_list(self):
         self.write("README.md", README.replace(title(), title("misc")))
@@ -409,6 +409,14 @@ class RepoCheckTests(unittest.TestCase):
         self.write(".claude-plugin/marketplace.json", json.dumps(
             {"owner": {"url": "https://x.org/me"}, "plugins": [{"name": "my-hook", "source": "./plugins/my-hook"}]}))
         self.assertEqual(repo.check(self.root), [])
+        self.draw("my-hook-card", "my-hook-panel")
+        hook = section("my-hook").replace("docs/skills/", "docs/plugins/")
+        cards, sections = self.add_skills(1)
+        readme = README.replace(section(), section() + sections + hook)
+        self.write("README.md", readme.replace(card(), card() + cards + card("my-hook")))
+        self.assertEqual(repo.check(self.root), [])
+        self.write("README.md", readme.replace(card(), cards + card() + card("my-hook")))
+        self.one_error("the cards do not stand in the order of the sections")
 
     def test_more_test_files(self):
         self.write("tests/test_my_skill_windows.py", "")

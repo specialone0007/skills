@@ -255,14 +255,14 @@ def by_category(names: list[str], readme: str) -> dict[str, list[str]]:
 
 
 def check_catalogue(root: Path, names: list[str], readme: str) -> list[str]:
-    """The card and the section of every skill, and the title of every category."""
-    errors = []
+    """The card and the section of every skill, and the title of every category. What a plugin of its own shows is free."""
+    errors, plugins = [], own_plugins(root)
     cards = [m[1] for m in CARD.finditer(readme)]
     for match in CARD.finditer(readme):
         if match[1] in names:
             errors += [f"README.md: the card of {match[1]}: {e}" for e in check_picture(match[0], f"{match[1]}-card", "")]
-        else:
-            errors.append(f"README.md: there is a card for {match[1]}, which is no skill here")
+        elif match[1] not in plugins:
+            errors.append(f"README.md: there is a card for {match[1]}, which is no skill or plugin here")
     parts = sections(readme)
     listed = [name for name, _, _ in parts]
     known = {anchor(title): title for title in CATEGORIES}
@@ -275,8 +275,8 @@ def check_catalogue(root: Path, names: list[str], readme: str) -> list[str]:
     for name, text, _ in parts:
         if name in names:
             errors += [f"README.md: {name}: {e}" for e in check_section(text, name)]
-        elif f"{name}-panel-" in text:
-            errors.append(f"README.md: there is a section for {name}, which is no skill here")
+        elif f"{name}-panel-" in text and name not in plugins:
+            errors.append(f"README.md: there is a section for {name}, which is no skill or plugin here")
         elif name in known:
             errors += [f"README.md: {known[name]}: {e}" for e in check_picture(text, f"section-{name}", "")]
     errors += [f"README.md: {known[c]} is there more than once" for c in known if listed.count(c) > 1]
@@ -288,7 +288,7 @@ def check_catalogue(root: Path, names: list[str], readme: str) -> list[str]:
         elif len(members) > CATEGORY_BLOCKS and not all(inside for name, _, inside in parts if name in members):
             errors.append(f"README.md: {known[category]}: {len(members)} skills, and more than {CATEGORY_BLOCKS} "
                           "are folded into one <details> block")
-    in_order = [name for name in listed if name in names]
+    in_order, cards = ([name for name in found if name in names] for found in (listed, cards))
     if sorted(cards) == sorted(in_order) and cards != in_order:
         errors.append("README.md: the cards do not stand in the order of the sections")
     return errors
