@@ -25,7 +25,7 @@ The critic is a subagent where the host has one that takes or inherits a model; 
 
 Name the model on the call: your own, or the one `on <model>` asked for. Never leave it out. A call that omits it takes the host's default for subagents, which is not always the model you are on. If you cannot name the model you are on, stop and ask. On Claude Code the call is the Agent tool with `subagent_type: general-purpose`, `model: <tier word>` — the model's tier word from the ladder in `references/hosts.md` (`fable`, `opus`, `sonnet`) — and this prompt: `Read <path to critic-r<k>.md> in full and do exactly what it says.` Wait for it before anything else.
 
-On Claude Code the critic is the Agent tool, whose `model` argument defaults to the host's setting rather than to the caller, so this step names it on every call. One pass over a 30-file PR that reads the diff only costs roughly 120k tokens; a small docs PR about 80k.
+On Claude Code the critic is the Agent tool, whose `model` argument defaults to the host's setting rather than to the caller, so this step names it on every call.
 
 With neither a subagent tool nor a CLI form, or when § A Void Round sends a replacement round here after its subagent and CLI tries: stop, hand `critic-r<k>.md` to the user to run in a second session, and ask them to say when it is done or to paste the JSON back; it goes on from step 4 as if the critic had returned it.
 

@@ -120,7 +120,9 @@ node SCRIPTS/record.mjs preview FOLDER
 ```
 
 It saves one still per card as a contact sheet, `FOLDER/preview.png`, in a few seconds. Show the
-sheet to the user (open it, or send it as a file) and ask one question: "Render the video?"
+sheet to the user (open it, or send it as a file). If they answered "Let me pick" in step 2
+and have not picked yet, do **Change repo names** below first. Then ask one question: "Render the
+video?"
 Options: Render it (Recommended); Change theme; Change repo names.
 
 - **Change theme**: ask the theme question again, update `recap.json`, run the preview again.

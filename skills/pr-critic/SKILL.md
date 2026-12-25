@@ -12,8 +12,6 @@ Two roles that never share a context.
 - The **fixer** is you, the calling agent. You prepare each round, start the critic, run the bundled scripts that build its prompt and turn its findings into the comment on the PR, fix what it lists, and start the next critic.
 - The **human** reads the comment. In `manual` mode they answer after every round, in chat or on the PR comment, and may skip a problem with a reason or stop the run: `references/manual.md`. In automatic mode the run is unattended: to skip or stop, use `manual`, or interrupt the session, which leaves nothing pushed, and `pr-critic again` picks up from there.
 
-This file is written for the agent that runs the skill; a person who wants to know what to type reads Inputs and `references/chat-lines.md`, or the README.
-
 Only a critic marks a problem fixed, and only after it has re-opened the line on the new head and seen the fix; `references/critic-rules.md` § Ticking says how. You never write the comment's text: `scripts/comment.py` writes every version of it, and `references/scripts.md` says how to run it.
 
 Related: use `tidy-commits` when the ask is to regroup or squash unpushed commits before a push, not to review them.
@@ -102,7 +100,7 @@ Done when: `round` answered `next`, or `start` did for the `same_commit`, and fo
 
 ### 6. Fix
 
-Read `references/fixing.md`.
+Read `references/fixing.md`, and `references/secrets.md` § The Secret-File List: the files you never open.
 Done when: `reading` answered `next: critic`, then step 3 for the next round. When nothing was fixed or disputed, it answers what `round` does.
 
 ### 7. End, Or Go On To The Fix

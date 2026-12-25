@@ -2,6 +2,20 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-12-25
+
+### Fixed
+
+- `tidy-commits`: when nothing needs regrouping, the report now also names files that are in no commit. Before, only the longer path did.
+- `tidy-commits`: the skill no longer says two different things about commits that someone took off the remote. It asks you, and records them only after your yes.
+- `github-recap`: when you choose "Let me pick" for private repository names, it now asks which ones to show before it asks to render.
+- `pr-critic`: the step that fixes problems now also reads the list of secret files it must never open.
+
+### Changed
+
+- `tidy-commits`: says to tidy unpushed commits before a review, not after it.
+- `pr-critic`: [its page](docs/skills/pr-critic.md) now says what one review costs, what happens when your agent disagrees with a finding, and when a key stops the push.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
@@ -91,6 +105,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.3.1]: https://github.com/specialone0007/skills/releases/tag/v0.3.1
 [0.3.0]: https://github.com/specialone0007/skills/releases/tag/v0.3.0
 [0.2.4]: https://github.com/specialone0007/skills/releases/tag/v0.2.4
 [0.2.3]: https://github.com/specialone0007/skills/releases/tag/v0.2.3

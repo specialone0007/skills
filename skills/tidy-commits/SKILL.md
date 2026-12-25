@@ -12,7 +12,7 @@ You decide the grouping and the messages. `scripts/tidy.py` does every Git step,
 nothing is rebuilt by hand.
 
 Related, where it is installed: use `pr-critic` when the ask is a review of a pull request
-or a whole branch, not its grouping.
+or a whole branch, not its grouping. Tidy unpushed commits before a review, not after it.
 
 Needs: Python 3.9 or newer, git 2.36 or newer, and bash for the checks. On
 Windows that is the bash that comes with Git for Windows.
@@ -53,8 +53,9 @@ condition, read the file only if the condition holds. After a compaction, first 
 what Setup and the current step name, on the same conditions.
 
 Most runs are this short: `inspect`; if `markable` is true and each commit is
-already one logical change with a subject that says what it does, `mark`; then
-push if the user asked for a push. Everything below is for the rest.
+already one logical change with a subject that says what it does, `mark`; then step 4,
+whose report also names every file in `untracked` and `uncommitted`. Steps 2
+and 3 are for the rest.
 
 ### 1. Inspect
 
@@ -87,8 +88,9 @@ What the result asks of you:
   one). Where it offers `mark`, take it only if each commit is already a
   logical change with a subject that says what it does; otherwise ask the
   user, quoting the reason. Never work around a stop. Where it names a `tidy.*`
-  setting or `--put-back`, quote the command to the user and never run it
-  yourself. [references/stops.md](references/stops.md) explains each stop.
+  setting, quote the command to the user and never run it yourself. Where it
+  names `--put-back`, ask, and run it only after the user's yes.
+  [references/stops.md](references/stops.md) explains each stop.
 - `untracked` is not empty: each file must be committed first (then inspect
   again), or named in your report with why it is not part of the change.
 - `uncommitted` is not empty: these edits never block a run and are left
