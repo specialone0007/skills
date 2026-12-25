@@ -3,7 +3,7 @@
 <p align="center">
   <picture>
     <source media="(max-width: 640px)" srcset="../../.github/assets/pr-critic-narrow.svg">
-    <img src="../../.github/assets/pr-critic-wide.svg" width="100%" alt="pr-critic: in the old way, your agent builds, checks its own work, says it looks good, and 8 problems get merged. With PR Critic, a fresh agent that never saw your chat checks every round. Critic 1 gives 5 out of 10, and your agent fixes 6 problems. Critic 2 gives 7 out of 10, and it fixes 2 more. Critic 3 gives 9 out of 10, and you decide.">
+    <img src="../../.github/assets/pr-critic-wide.svg" width="100%" alt="pr-critic: in the old way, your agent builds, checks its own work, says it looks good, and 8 problems get merged. With PR Critic, a fresh agent that never saw your chat checks every round. Critic 1 gives 5 out of 10, and your agent fixes 6 problems. Critic 2 gives 7 out of 10, and it fixes 2 more. Critic 3 gives 10 out of 10, and you decide.">
   </picture>
 </p>
 

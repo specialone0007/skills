@@ -215,12 +215,12 @@ def pr_critic() -> tuple[Picture, Picture]:
     title = "pr-critic: a fresh agent checks every round"
     desc = ("In the old way, your agent builds, checks its own work, says it looks good, and 8 problems get merged. With "
             "PR Critic, a fresh agent that never saw your chat checks every round. Critic 1 gives 5 out of 10, and your "
-            "agent fixes 6 problems. Critic 2 gives 7 out of 10, and it fixes 2 more. Critic 3 gives 9 out of 10, and you "
+            "agent fixes 6 problems. Critic 2 gives 7 out of 10, and it fixes 2 more. Critic 3 gives 10 out of 10, and you "
             "decide.")
     old, new = ("The Old Way", "your agent checks its own work"), ("With PR Critic", "a fresh agent checks every round")
     alone = ("your agent builds", "\u201clooks good to me\u201d", "8 problems get merged")
     checked = ("your agent builds", "fixes 6 problems", "fixes 2 problems", "you decide")
-    critics = ((5, CYAN), (7, YELLOW), (9, RED))
+    critics = ((5, CYAN), (7, YELLOW), (10, RED))
 
     def track(p: Picture, stops: tuple, words: tuple[str, ...], color: str, y: float = 0) -> None:
         """Your agent, which is the same one all the way: a line across at `y`, or down the left side on a phone."""
