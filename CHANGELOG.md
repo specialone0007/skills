@@ -2,6 +2,16 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- `pr-critic`: a new skill that has a pull request, or a branch without one, reviewed by a fresh critic that never saw the work. Your agent fixes what it finds, a new critic checks each fix, and the result is one comment with a score out of ten. It pushes once at the end and never approves or merges. Needs Python 3.11 or newer.
+
+### Changed
+
+- `tidy-commits`: the skill text names only skills that this repository publishes. What the skill does is the same.
+
 ## [0.2.4] - 2026-12-23
 
 ### Added
@@ -16,7 +26,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 
 ### Changed
 
-- `tidy-commits`: the skill now says what happens to unpushed commits from a `commit-critic` pass: they are folded into the commit they fix, like any other review fix. The script already did this.
+- `tidy-commits`: the skill now says what happens to unpushed commits that fix what a review of one commit found: they are folded into the commit they fix, like any other review fix. The script already did this.
 - `tidy-commits`: the skill text has an example line for commits that are recorded as they are, and says which skills to use for a review instead.
 
 ## [0.2.2] - 2026-12-21
@@ -81,6 +91,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.3.0]: https://github.com/specialone0007/skills/releases/tag/v0.3.0
 [0.2.4]: https://github.com/specialone0007/skills/releases/tag/v0.2.4
 [0.2.3]: https://github.com/specialone0007/skills/releases/tag/v0.2.3
 [0.2.2]: https://github.com/specialone0007/skills/releases/tag/v0.2.2

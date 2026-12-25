@@ -1610,10 +1610,10 @@ class MarkTests(Sandbox):
         code, result = self.tidy("mark")
         self.assertEqual(code, 0, result)
 
-    def test_commit_critic_rounds_count_toward_the_five(self) -> None:
+    def test_rounds_of_another_review_count_toward_the_five(self) -> None:
         self.pushed_base()
         for n in range(6):
-            self.commit(f"Fix finding {n}", {f"f{n}.txt": "x\n"}, body=f"Commit Critic round 1: finding {n}")
+            self.commit(f"Fix finding {n}", {f"f{n}.txt": "x\n"}, body=f"Review round 1: finding {n}")
         self.assertFalse(self.inspect()["markable"])
         result = self.assert_stopped(self.tidy("mark"), "mark refuses")
         self.assertIn("at most 5", result["problems"][0])

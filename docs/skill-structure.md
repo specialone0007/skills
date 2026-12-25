@@ -320,7 +320,7 @@ read about it sits next to that, in the same places for every skill:
 | `README.md`, the table | One row: category, skill with a link to its page, and what it does in at most 55 characters, so that the row stays one line |
 | `README.md`, a `###` section under its category's `##` section | The picture, two or three sentences that say what the picture does not, and one line with how to ask for it, what it needs and the link to its page. At most 1,000 characters without the picture |
 | `docs/skills/<name>.md` | Its page: the same picture, how it works, what it guarantees, its settings |
-| `.github/assets/<name>-wide.svg`, `-narrow.svg` | The picture: what goes in on the left, what comes out on the right. The narrow one is for phones |
+| `.github/assets/<name>-wide.svg`, `-narrow.svg` | The picture: what this skill does, at a glance. The narrow one is for phones |
 | `tests/<name>/tasks.md` | The three tasks from Testing A Skill |
 | `tests/test_<name>.py` | Tests, when the skill has scripts. Hyphens become underscores. More files are named `test_<name>_<topic>.py`, and all of them sit directly in `tests/`, or they never run |
 | `CHANGELOG.md` | An entry under a new version that names the skill in backticks, and the version's link at the end of the file |
@@ -353,8 +353,9 @@ in this repository skills share no files: copy the file into each skill that nee
 
 **Pictures.** Add a function to `tools/draw_pictures.py`, next to the one for `tidy-commits`, and
 run the script: it draws the wide file (900) and the narrow one (376). The colours and the rules
-stand at the top of the script, and the design is the same on a light and a dark page. Then copy
-the block of `tidy-commits` in the README and change it.
+stand at the top of the script, and the design is the same on a light and a dark page. The layout
+is the skill's own: it shows what sets this skill apart, and never copies another skill's picture.
+Then copy the block of `tidy-commits` in the README and change it.
 
 **Tests.** `python -m unittest discover -s tests -v` runs them all on your own computer. CI runs
 them when a pull request changes more than documents and pictures. All of them

@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR Critic"
+  short_description: "Critic loop on a PR, one block, fixes marked by the next critic"
+  default_prompt: "Use $pr-critic to review this PR: a fresh-process critic scores the change, lists Critical, Important and Minor items with path:line in one block on the PR, the fixes are applied, and the next critic re-verifies and marks each fixed item; one push at the end of the run."

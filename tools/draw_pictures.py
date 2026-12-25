@@ -12,19 +12,23 @@ turns it into shapes. What the picture says stands in its <title> and <desc>.
 
 The rules:
 - Red is the main thing. One main box per picture, and it is the only box filled with a colour.
-  The mark, the frame and a heat map are the only other red.
+  The logo, the frame and a heat map are the only other red.
 - A thing keeps its colour in every picture, unless it is the main thing.
 - No meaning, no colour. A side bar marks the main box or a group, and steps have none.
 - Shapes are solid: filled, without an outline, and big enough to stay sharp on GitHub. A wire
-  starts inside its diamond and ends in the plug of its box. Every slanted edge is at 45 degrees.
+  starts inside its diamond and ends in the plug of its box. Every slanted edge is at 45 degrees,
+  except in the logo.
 - A wire that carries several things is twice as thick as one that carries a single thing.
 - Dashed means planned, for boxes and for lines.
 - White is for words, and shapes use the soft white.
 - Text is 16 or more, and the words to read first are 17 or more, close to the README's own text.
 - No glow, no texture, no 3D, no brackets around the corners.
+- The header shows this repository's own version of the logo: the fox in the red hood, with nine tails. In
+  Japanese legend, a fox grows more tails as it gains wisdom. It stands in no other picture.
 """
 from __future__ import annotations
 
+import math
 import random
 import re
 import shutil
@@ -49,14 +53,42 @@ FONTS = ("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700"
          "&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=block")
 
 
-def mix(color: str, share: float) -> str:
-    """The colour on the page's background, as strong as `share`."""
-    pairs = zip(*([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (PAGE, color)))
-    return "#" + "".join(f"{round(a + (b - a) * share):02x}" for a, b in pairs)
-
-
 def num(value: float) -> str:
     return f"{round(value, 2) + 0:.2f}".rstrip("0").rstrip(".").replace("-0.", "-.").removeprefix("0") or "0"
+
+
+def both(*right: tuple[float, float]) -> list[list[tuple[float, float]]]:
+    """A shape on the right half of the fox, and the same one on the left."""
+    return [list(right), [(256 - x, y) for x, y in right]]
+
+
+def whole(*right: tuple[float, float]) -> list[list[tuple[float, float]]]:
+    """A shape around the middle of the fox, from the corners on its right half."""
+    return [[*right, *((256 - x, y) for x, y in reversed(right) if x != 128)]]
+
+
+# The fox in its coat on a square of 256, from back to front. Its head is drawn smaller, see nine_tails().
+HEAD = ((whole((128, 30), (158, 38), (224, 0), (241, 98), (225, 164), (128, 256)), RED),  # hood
+        (both((188, 58), (214, 30), (224, 84), (208, 79)), DEEP_RED),  # ears
+        (whole((128, 48), (185, 74), (213, 132), (195, 173), (128, 238)), DEEP_RED),  # rim
+        (whole((128, 60), (177, 83), (201, 132), (185, 168), (128, 223)), PAGE),  # face, in the dark
+        (both((142, 144), (191, 114), (184, 139), (160, 152)), CYAN),  # eyes
+        (both((186, 151), (132, 205), (132, 184), (165, 158)), SOFT_WHITE))  # cheeks
+COAT = ((whole((128, 165.8), (170, 126.2), (190, 142), (234, 161), (249, 184), (256, 256), (128, 256)), DEEP_RED),
+        (whole((128, 165.8), (165, 130.9), (128, 256)), PANEL),  # the roll neck, then its fold
+        (whole((128, 180.8), (163, 147.8), (165, 150.4), (128, 185.3)), PAGE),
+        (both((203, 147.6), (209, 150.2), (209, 154), (149.5, 256), (142.5, 256), (203, 152)), PAGE),
+        (both((158, 137.5), (174, 122.4), (196, 104), (206, 112), (203, 152), (142.5, 256), (128, 256)), RED))
+# A tail that points up, as (across, along) from its root: all of it, its red part, which runs on a little under
+# the white end, and that end.
+TAIL_ROOT = (128, 239.2)
+TAIL = (((-9.4, 0), (-35.1, 138.8), (-37.1, 215.9), (-15.3, 265.3), (38.8, 308.5), (60.8, 259.1), (55.7, 203.6),
+         (38.6, 138.8), (9.4, 0)),
+        ((-9.4, 0), (-35.1, 138.8), (-37.1, 215.9), (-10.6, 210), (13.6, 234.7), (29.6, 214.7), (57.7, 228.3),
+         (55.7, 203.6), (38.6, 138.8), (9.4, 0)),
+        ((-37.1, 215.9), (-15.3, 265.3), (38.8, 308.5), (60.8, 259.1), (57.7, 228.3), (29.6, 206.7), (13.6, 226.7),
+         (-10.6, 202)))
+MIDDLE_TAIL = whole((128, -69.2), (163.9, -26.1), (175.2, 17.1), (175.2, 54.1))  # only its end, above the head
 
 
 class Picture:
@@ -89,19 +121,18 @@ class Picture:
                    f"{num(6 * unit)} {num(5 * unit)}")
 
     def arrow(self, x1: float, y1: float, x2: float, y2: float, dashed: bool = False) -> None:
-        """To the right or down. The head's tip stands at the end."""
-        down, s = x1 == x2, 8
-        end = (x2, y2 - s) if down else (x2 - s, y2)
+        """Straight, in any of the four directions. The head's tip stands at the end."""
+        dx, dy, s = (x2 > x1) - (x2 < x1), (y2 > y1) - (y2 < y1), 8
+        end = (x2 - s * dx, y2 - s * dy)
         if dashed:
             self.dashes(x1, y1, *end)
         else:
             self.line(f"M{x1} {y1}L{num(end[0])} {num(end[1])}")
-        self.shape(f"M{num(x2 - s)} {num(y2 - s)}L{x2} {y2}L{num(x2 + s)} {num(y2 - s)}Z" if down else
-                   f"M{num(x2 - s)} {num(y2 - s)}L{x2} {y2}L{num(x2 - s)} {num(y2 + s)}Z", SOFT_WHITE)
+        self.shape(f"M{num(end[0] - s * dy)} {num(end[1] - s * dx)}L{x2} {y2}"
+                   f"L{num(end[0] + s * dy)} {num(end[1] + s * dx)}Z", SOFT_WHITE)
 
-    def diamond(self, x: float, y: float, color: str = SOFT_WHITE, hollow: bool = False, r: float = 8) -> None:
-        self.shape(f"M{x} {y - r}L{x + r} {y}L{x} {y + r}L{x - r} {y}Z", PAGE if hollow else color,
-                   color if hollow else "", WIRE)
+    def diamond(self, x: float, y: float, color: str = SOFT_WHITE, r: float = 8) -> None:
+        self.shape(f"M{x} {y - r}L{x + r} {y}L{x} {y + r}L{x - r} {y}Z", color)
 
     # Boxes
 
@@ -130,14 +161,44 @@ class Picture:
             self.dashes(*ends, color, 2.4)
         self.line(f"M{x + w} {y + h - near}V{y + h - cut}L{x + w - cut} {y + h}H{x + w - near}", color, 2.4)
 
-    # Decoration
+    # Logo and heat map
 
-    def bars(self, x: float, y: float, height: float, width: float, gap: float, colors: tuple[str, ...]) -> None:
-        """Slanted bars. Three red ones are the mark."""
-        lean = .45 * height
-        for i, color in enumerate(colors):
-            left = x + i * (width + gap)
-            self.shape(f"M{num(left + lean)} {y}h{width}L{num(left + width)} {y + height}h-{width}Z", color)
+    def nine_tails(self, x: float, y: float, height: float) -> None:
+        """The fox in its coat, on a square, with nine tails around it: 2.5 times as wide as the square and 1.3
+        times as high. It stands on the lower edge of the picture, which cuts the tails off."""
+        k = height / 256
+
+        def coat(shapes: list) -> list:
+            return [[(x + a * k, y + b * k) for a, b in side] for side in shapes]
+
+        def head(shapes: list) -> list:
+            return coat([[(128 + .6 * (a - 128), 80 + .6 * (b - 128)) for a, b in side] for side in shapes])
+
+        self.parts.append(f'<clipPath id="c"><path d="M0 0H{self.width}V{self.height - 1.5}H0Z"/></clipPath>'
+                          '<g clip-path="url(#c)">')
+        self.polygons(coat(MIDDLE_TAIL), SOFT_WHITE)
+        for angle in (84, 63, 42, 21):
+            sin, cos = math.sin(math.radians(angle)), math.cos(math.radians(angle))
+            turned = [both(*((TAIL_ROOT[0] + b * sin + a * cos, TAIL_ROOT[1] - b * cos + a * sin) for a, b in part))
+                      for part in TAIL]
+            for tail, red, end in zip(*turned):  # on the right, then on the left
+                self.gap(coat([tail]), k)
+                self.polygons(coat([red]), DEEP_RED)
+                self.polygons(coat([end]), SOFT_WHITE)
+        self.gap([*coat(COAT[0][0]), *coat(COAT[-1][0]), *head(HEAD[0][0])], k)
+        for corners, color in COAT:
+            self.polygons(coat(corners), color)
+        for corners, color in HEAD:
+            self.polygons(head(corners), color)
+        self.parts.append("</g>")
+
+    def gap(self, shapes: list[list[tuple[float, float]]], k: float) -> None:
+        """A dark edge around the shapes that are drawn next."""
+        self.polygons(shapes, PAGE, 16.8 * k)
+
+    def polygons(self, shapes: list[list[tuple[float, float]]], color: str, edge: float = 0) -> None:
+        self.shape("".join("M" + "L".join(f"{num(a)} {num(b)}" for a, b in points) + "Z" for points in shapes), color,
+                   color if edge else "", edge)
 
     def heat_map(self, x: float, y: float, pitch: float, weeks: int = 13) -> None:
         """Example weeks, busier towards the end."""
@@ -227,7 +288,7 @@ def commands(path: ET.Element) -> list[tuple[str, list[tuple[float, float]]]]:
     for letter, rest in re.findall(r"([A-Za-z])([^A-Za-z]*)", path.get("d", "")):
         n = [float(v) for v in re.findall(r"-?(?:\d+\.?\d*|\.\d+)", rest)]
         if letter in "HV":
-            letter, points = "L", [(n[0], at[1]) if letter == "H" else (at[0], n[0])]
+            letter, points = "L", [(v, at[1]) if letter == "H" else (at[0], v) for v in n]
         elif letter in "MLCQZ":
             points = list(zip(n[::2], n[1::2]))
         else:
@@ -295,57 +356,45 @@ def set_texts(texts: list[tuple]) -> dict[tuple, Outline]:
 def header() -> tuple[Picture, Picture]:
     title, desc = "Skills", "Agent skills for daily engineering work, by Furkan Reha."
 
-    wide = Picture(900, 150, title, desc)
-    # Behind the frame's outline, so the bars stop inside it.
-    wide.bars(588, 2, 146, 58, 24, (mix(DEEP_RED, .27), mix(DEEP_RED, .48), mix(DEEP_RED, .8)))
-    wide.bars(40, 42, 34, 10, 8, (RED,) * 3)
-    wide.text(112, 76, title, 50, weight=700, font=TITLE)
-    wide.text(40, 113, desc, 17.5, LIGHT_GREY)
+    wide = Picture(900, 170, title, desc)
+    wide.nine_tails(655, 48, 122)
+    wide.text(40, 86, title, 50, weight=700, font=TITLE)
+    wide.text(40, 123, desc, 17.5, LIGHT_GREY)
 
-    narrow = Picture(376, 146, title, desc)
-    narrow.bars(24, 34, 30, 9, 7, (RED,) * 3)
-    narrow.text(89, 64, title, 44, weight=700, font=TITLE)
-    narrow.text(24, 97, "Agent skills for daily engineering work,", 16, LIGHT_GREY)
-    narrow.text(24, 119, "by Furkan Reha.", 16, LIGHT_GREY)
+    narrow = Picture(376, 176, title, desc)
+    narrow.nine_tails(206, 86, 90)
+    narrow.text(24, 60, title, 44, weight=700, font=TITLE)
+    for i, words in enumerate(("Agent skills for", "daily engineering", "work, by", "Furkan Reha.")):
+        narrow.text(24, 90 + 22 * i, words, 16, LIGHT_GREY)
     return wide, narrow
 
 
 def git_and_pull_requests() -> tuple[Picture, Picture]:
     title = "Where each skill works, from code to merge"
-    steps = "code, commit, tidy-commits (available now), push, pull request, pr-critic (coming next), merge."
+    steps = "code, commit, tidy-commits, push, pull request, pr-critic, merge."
+    skills = (("tidy-commits", "regroups them into logical ones"), ("pr-critic", "scores it and gets it fixed"))
 
-    wide = Picture(900, 180, title, f"Steps from left to right: {steps}")
-    for start, end, dashed in ((71, 128, False), (155, 212, False), (396, 444, False), (471, 532, False),
-                               (559, 612, True), (752, 816, True)):
-        wide.arrow(start, 66, end, 66, dashed)
-    for x, name in ((58, "code"), (142, "commit"), (458, "push"), (546, "pull request"), (830, "merge")):
-        wide.diamond(x, 66, hollow=True)
+    wide = Picture(900, 156, title, f"Steps from left to right: {steps}")
+    for start, end in ((71, 118), (145, 192), (376, 418), (445, 498), (525, 572), (756, 816)):
+        wide.arrow(start, 66, end, 66)
+    for x, name in ((58, "code"), (132, "commit"), (432, "push"), (512, "pull request"), (830, "merge")):
+        wide.diamond(x, 66)
         wide.text(x, 101, name, 17, weight=500, align="middle")
-    wide.main(216, 38, 176, 56)
-    wide.text(308, 72, "tidy-commits", 19, weight=700, font=TITLE, align="middle")
-    wide.text(304, 122, "regroups them into logical ones", 16, LIGHT_GREY, align="middle")
-    wide.shape("M244 136h9v9h-9Z", RED)
-    wide.text(260, 146, "available now", 16, weight=600)
-    wide.planned(616, 38, 132, 56)
-    wide.text(682, 72, "pr-critic", 19, weight=600, font=TITLE, align="middle")
-    wide.text(682, 122, "reviews and scores it", 16, LIGHT_GREY, align="middle")
-    wide.text(682, 146, "coming next", 16, weight=600, align="middle")
+    for x, (name, what) in zip((196, 576), skills):
+        wide.group(x, 38, 176, 56, CYAN)
+        wide.text(x + 92, 72, name, 19, weight=700, font=TITLE, align="middle")
+        wide.text(x + 88, 122, what, 16, LIGHT_GREY, align="middle")
 
     narrow = Picture(376, 516, title, f"Steps from top to bottom: {steps}")
-    for start, end, dashed in ((61, 84, False), (111, 138, False), (198, 260, False), (287, 310, False),
-                               (337, 364, True), (420, 460, True)):
-        narrow.arrow(76, start, 76, end, dashed)
-    for y, name in ((48, "code"), (98, "commit"), (274, "push"), (324, "pull request"), (474, "merge")):
-        narrow.diamond(76, y, hollow=True)
+    for start, end in ((61, 84), (111, 138), (198, 236), (263, 286), (313, 340), (400, 460)):
+        narrow.arrow(76, start, 76, end)
+    for y, name in ((48, "code"), (98, "commit"), (250, "push"), (300, "pull request"), (474, "merge")):
+        narrow.diamond(76, y)
         narrow.text(104, y + 6, name, 17, weight=500)
-    narrow.main(48, 142, 200, 52)
-    narrow.text(72, 174, "tidy-commits", 19, weight=700, font=TITLE)
-    narrow.text(104, 219, "regroups them into logical ones", 16, LIGHT_GREY)
-    narrow.shape("M104 232h9v9h-9Z", RED)
-    narrow.text(120, 242, "available now", 16, weight=600)
-    narrow.planned(48, 368, 200, 48)
-    narrow.text(72, 398, "pr-critic", 19, weight=600, font=TITLE)
-    narrow.text(104, 443, "reviews and scores it, coming next", 16, LIGHT_GREY)
+    for y, (name, what) in zip((142, 344), skills):
+        narrow.group(48, y, 200, 52, CYAN)
+        narrow.text(72, y + 32, name, 19, weight=700, font=TITLE)
+        narrow.text(104, y + 75, what, 16, LIGHT_GREY)
     return wide, narrow
 
 
@@ -416,6 +465,61 @@ def tidy_commits() -> tuple[Picture, Picture]:
     return wide, narrow
 
 
+def pr_critic() -> tuple[Picture, Picture]:
+    title = "pr-critic: a new critic every round"
+    desc = ("Every critic is a fresh agent that never saw the work. Critic 1 reviews the pull request and scores it 5 out "
+            "of 10. Your agent fixes the 6 problems, and critic 2 checks the fixes: 7 out of 10. Your agent fixes 2 more, "
+            "and critic 3 gives 9 out of 10, which is good enough. You get one comment on the pull request and decide "
+            "whether to merge.")
+    heading, note = "Every Critic Is a Fresh Agent", "it never saw the work or your chat"
+    enough, height = "9 is good enough", 72
+
+    def card(picture: Picture, x: float, y: float, w: float, name: str, what: str, score: int = 0,
+             score_y: float = 33) -> None:
+        last = score == 9
+        (picture.main if last else picture.step)(x, y, w, height)
+        picture.text(x + 24, y + 31, name, 19, weight=700, font=TITLE)
+        picture.text(x + 24, y + 55, what, 17, WHITE if last else LIGHT_GREY, 500 if last else 400)
+        if score:
+            picture.text(x + w - 20, y + score_y, f"{score}/10", 28, weight=700, font=TITLE, align="end")
+
+    wide = Picture(900, 388, title, desc)
+    wide.text(36, 47, heading, 19, weight=700, font=TITLE)
+    wide.text(304, 47, note, 17, LIGHT_GREY)
+    wide.text(36, 88, enough, 17, LIGHT_GREY)
+    wide.line("M36 100H446", GREY, 2)
+    # The critics climb to the line of a good score. Your agent stays below them and takes part in every round.
+    for i, (score, up, down) in enumerate(((5, "PR", "6 problems"), (7, "fixes", "2 problems"), (9, "fixes", ""))):
+        x, y = 36 + 208 * i, 148 - 24 * i
+        card(wide, x, y, 192, f"Critic {i + 1}", "fresh agent", score)
+        wide.arrow(x + 32, 275, x + 32, y + height + 5)
+        wide.text(x + 45, 256, up, 17, LIGHT_GREY)
+        if down:
+            wide.arrow(x + 98, y + height + 5, x + 98, 275)
+            wide.text(x + 111, 256, down, 17, LIGHT_GREY)
+    card(wide, 36, 280, 608, "Your agent", "did the work, stays for every round")
+    wide.arrow(649, 136, 675, 136)
+    card(wide, 680, 100, 184, "One comment", "on the pull request")
+    wide.arrow(712, 177, 712, 275)
+    card(wide, 680, 280, 184, "You decide", "whether to merge")
+
+    narrow = Picture(376, 660, title, desc)
+    narrow.text(24, 47, heading, 19, weight=700, font=TITLE)
+    narrow.text(24, 71, note, 17, LIGHT_GREY)
+    cards = [("Critic 1", "fresh agent", 5, "your agent fixes 6 problems"),
+             ("Critic 2", "another fresh agent", 7, "your agent fixes 2 problems"),
+             ("Critic 3", "another fresh agent", 9, enough),
+             ("One comment", "on the pull request", 0, ""), ("You decide", "whether to merge", 0, "")]
+    for i, (name, what, score, then) in enumerate(cards):
+        y = 96 + 116 * i
+        card(narrow, 24, y, 328, name, what, score, 46)
+        if i < len(cards) - 1:
+            narrow.arrow(56, y + height + 5, 56, y + 111)
+        if then:
+            narrow.text(76, y + 100, then, 17, LIGHT_GREY)
+    return wide, narrow
+
+
 def github_recap() -> tuple[Picture, Picture]:
     title = "github-recap: how it works"
     desc = ("Three steps lead to the video: you answer five questions, the stats are read from GitHub, and every "
@@ -469,7 +573,7 @@ def github_recap() -> tuple[Picture, Picture]:
 
 
 PICTURES = {"header": header, "git-and-pull-requests": git_and_pull_requests,
-            "tidy-commits": tidy_commits, "github-recap": github_recap}
+            "tidy-commits": tidy_commits, "pr-critic": pr_critic, "github-recap": github_recap}
 
 
 def main() -> None:
