@@ -13,8 +13,7 @@
 
 <p id="available-skills">
   <a href="#tidy-commits"><picture><source media="(max-width: 640px)" srcset=".github/assets/tidy-commits-card-narrow.svg"><img src=".github/assets/tidy-commits-card-wide.svg" alt="tidy-commits: turns a pile of small commits into a few logical ones"></picture></a><!--
-  --><a href="#pr-critic"><picture><source media="(max-width: 640px)" srcset=".github/assets/pr-critic-card-narrow.svg"><img src=".github/assets/pr-critic-card-wide.svg" alt="pr-critic: reviews a pull request, gets it fixed and scores it"></picture></a><!--
-  --><a href="#github-recap"><picture><source media="(max-width: 640px)" srcset=".github/assets/github-recap-card-narrow.svg"><img src=".github/assets/github-recap-card-wide.svg" alt="github-recap: makes a short video of your year on GitHub"></picture></a>
+  --><a href="#pr-critic"><picture><source media="(max-width: 640px)" srcset=".github/assets/pr-critic-card-narrow.svg"><img src=".github/assets/pr-critic-card-wide.svg" alt="pr-critic: reviews a pull request, gets it fixed and scores it"></picture></a>
 </p>
 
 <p id="install">
@@ -91,26 +90,6 @@ Runs when you ask, or by itself before a push of two or more commits. Files stay
 Looks for bugs, missing tests, leaked secrets and docs that no longer match the code. The next critic checks every fix, and only checked fixes are pushed. It never approves or merges.
 
 **Ask for it:** *"run pr-critic on this PR"* &nbsp;·&nbsp; **Needs:** `gh`, Python 3.11+, git
-
-<p id="videos-and-posts">
-  <picture>
-    <source media="(max-width: 640px)" srcset=".github/assets/section-videos-and-posts-narrow.svg">
-    <img src=".github/assets/section-videos-and-posts-wide.svg" width="100%" alt="Videos and Posts">
-  </picture>
-</p>
-
-<p id="github-recap">
-  <a href="docs/skills/github-recap.md">
-    <picture>
-      <source media="(max-width: 640px)" srcset=".github/assets/github-recap-panel-narrow.svg">
-      <img src=".github/assets/github-recap-panel-wide.svg" width="100%" alt="GitHub Recap in four steps: you answer five questions, the skill reads your stats from GitHub, you check a preview sheet of every card as a still, and you get a two-minute 1080x1350 video with a soundtrack.">
-    </picture>
-  </a>
-</p>
-
-Shows your contributions, longest streak, busiest hours, top repos, languages, pull requests and reviews, sized for LinkedIn and X. Private repo names stay hidden unless you choose to show them.
-
-**Ask for it:** *"make my GitHub recap"* &nbsp;·&nbsp; **Needs:** `gh`, Node.js 22+, Python 3.9+, ffmpeg, Chrome
 
 <p id="how-the-skills-are-built">
   <picture>
