@@ -3,8 +3,9 @@
 A stop means a rewrite is not safe here. The branch, the refs and the folder are
 exactly as they were. Each stop names its reason in `stop`, and many say what to
 do in `next`. This file gives the background for the ones that need a decision
-from the user. Never work around a stop, and never set a `tidy.*` setting or run
-`mark --put-back` yourself: quote the command to the user.
+from the user. Never work around a stop, and never set a `tidy.*` setting
+yourself: quote the command to the user. Run `mark --put-back` only after the
+user's yes.
 
 ## Whose Commits These Are
 
