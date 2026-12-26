@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.1] - 2026-12-26
+
+### Fixed
+
+- `pr-critic`: the "Look Here" line of the comment no longer has a capital letter in the middle of its sentence, as in "because The description".
+
 ## [0.4.0] - 2026-12-25
 
 ### Removed
@@ -111,6 +117,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.4.1]: https://github.com/specialone0007/skills/releases/tag/v0.4.1
 [0.4.0]: https://github.com/specialone0007/skills/releases/tag/v0.4.0
 [0.3.1]: https://github.com/specialone0007/skills/releases/tag/v0.3.1
 [0.3.0]: https://github.com/specialone0007/skills/releases/tag/v0.3.0
