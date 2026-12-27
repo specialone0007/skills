@@ -85,8 +85,11 @@ HEAD = (("hood", whole((128, 30), (158, 38), (224, 0), (241, 98), (225, 164), (1
         ("ears", both((188, 58), (214, 30), (224, 84), (208, 79)), DEEP_RED),
         ("rim", whole((128, 48), (185, 74), (213, 132), (195, 173), (128, 238)), DEEP_RED),
         ("dark", whole((128, 60), (177, 83), (201, 132), (185, 168), (128, 223)), PAGE),
-        ("eyes", both((142, 144), (191, 114), (184, 139), (160, 152)), CYAN),
-        ("cheeks", both((186, 151), (132, 205), (132, 184), (165, 158)), SOFT_WHITE))
+        ("eyes", both((139.7, 141.3), (191.6, 116.6), (182, 140.8), (156.8, 151.2)), CYAN),
+        ("cheeks", both((189, 151), (183, 167), (135, 213), (141, 190), (157, 166)), SOFT_WHITE))
+# Under 40 high the eyes are a little larger, so they stay clear, and the cheeks a little smaller, to make room.
+SMALL = {"eyes": both((138.4, 142.5), (192.9, 113.4), (182.8, 141.8), (156.3, 154)),
+         "cheeks": both((190, 154), (183, 168), (136, 212), (143, 184), (158, 168))}
 COAT = ((whole((128, 165.8), (170, 126.2), (190, 142), (234, 161), (249, 184), (256, 256), (128, 256)), DEEP_RED),
         (whole((128, 165.8), (165, 130.9), (128, 256)), PANEL),  # the roll neck, then its fold
         (whole((128, 180.8), (163, 147.8), (165, 150.4), (128, 185.3)), PAGE),
@@ -210,12 +213,14 @@ class Picture:
     # Logo and heat map
 
     def fox(self, x: float, y: float, height: float) -> None:
-        """The logo: the head of the fox, `HEAD_WIDTH` times as wide as high. Under 40 it leaves out the dark rim."""
+        """The logo: the head of the fox, `HEAD_WIDTH` times as wide as high. Under 40 it leaves out the dark rim,
+        the eyes are a little larger and the cheeks a little smaller."""
         k = height / 256
         self.keep_off("the fox", x, y, x + HEAD_WIDTH * height, y + height, height / 4)
         for name, corners, color in HEAD:
             if name != "rim" or height >= 40:
-                self.polygons([[(x + (a - 15) * k, y + b * k) for a, b in side] for side in corners], color)
+                shape = corners if height >= 40 else SMALL.get(name, corners)
+                self.polygons([[(x + (a - 15) * k, y + b * k) for a, b in side] for side in shape], color)
 
     def fox_in_coat(self, x: float, y: float, height: float) -> None:
         """The fox down to the chest, as wide as high. Its lower edge stands on the edge of the picture."""
