@@ -87,7 +87,7 @@ HEAD = (("hood", whole((128, 30), (158, 38), (224, 0), (241, 98), (225, 164), (1
         ("dark", whole((128, 60), (177, 83), (201, 132), (185, 168), (128, 223)), PAGE),
         ("eyes", both((139.7, 141.3), (191.6, 116.6), (182, 140.8), (156.8, 151.2)), CYAN),
         ("cheeks", both((189, 151), (183, 167), (135, 213), (141, 190), (157, 166)), SOFT_WHITE))
-# Under 40 high the eyes and cheeks are a little larger, so they stay clear.
+# Under 40 high the eyes are a little larger, so they stay clear, and the cheeks a little smaller, to make room.
 SMALL = {"eyes": both((138.4, 142.5), (192.9, 113.4), (182.8, 141.8), (156.3, 154)),
          "cheeks": both((190, 154), (183, 168), (136, 212), (143, 184), (158, 168))}
 COAT = ((whole((128, 165.8), (170, 126.2), (190, 142), (234, 161), (249, 184), (256, 256), (128, 256)), DEEP_RED),
@@ -214,7 +214,7 @@ class Picture:
 
     def fox(self, x: float, y: float, height: float) -> None:
         """The logo: the head of the fox, `HEAD_WIDTH` times as wide as high. Under 40 it leaves out the dark rim,
-        and the eyes and cheeks are a little larger."""
+        the eyes are a little larger and the cheeks a little smaller."""
         k = height / 256
         self.keep_off("the fox", x, y, x + HEAD_WIDTH * height, y + height, height / 4)
         for name, corners, color in HEAD:
