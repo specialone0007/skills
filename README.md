@@ -106,3 +106,5 @@ Each skill is one short file of rules and steps, plus files the agent opens only
   <a href="https://github.com/specialone0007/skills/issues"><img src=".github/assets/button-open-an-issue.svg" height="40" alt="Open an Issue"></a>
   <a href="https://www.linkedin.com/in/furkanreha"><img src=".github/assets/button-linkedin.svg" height="40" alt="LinkedIn"></a>
 </p>
+
+Everything here is under the MIT license, except the fox. It is the logo of Furkan Reha.

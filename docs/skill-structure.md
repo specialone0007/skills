@@ -6,8 +6,8 @@ reads only what the task needs, and still has the rules late in a long run.
 The idea in one line: **`SKILL.md` is the map and the rules. Detail sits in files that
 open only when they are needed. Exact work sits in scripts.**
 
-[moving-a-skill.md](moving-a-skill.md) says how an older skill moves into it, with an
-example, and lists the sources.
+[moving-a-skill.md](moving-a-skill.md) says how an older skill moves into it, and lists the
+sources.
 
 The guide is for any skill in the [Agent Skills](https://agentskills.io) format, not only the
 ones here. What a skill needs to be added to this repository is in
