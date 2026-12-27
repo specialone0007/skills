@@ -9,7 +9,7 @@
 
 An agent commits often: a step, a fix for the step, a typo, a review round. That is good while working and noisy in the history. Before a push, this skill regroups those commits into a few logical ones, one for each separate reason the change has.
 
-Before this release it ran about 140 times on my own and my company's repositories: more than 1,000 commits became about 400.
+In real use, it ran about 140 times and turned more than 1,000 commits into about 400.
 
 It needs Python 3.9 or newer and git 2.36 or newer, and works with no setup.
 

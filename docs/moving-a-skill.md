@@ -40,69 +40,6 @@ often there because something once went wrong.
 7. **Check the layout:** `python tools/check_skills.py <folder>`.
 8. **Shorten** later, if at all, and test again.
 
-## Example: `translate`, Moved As A Trial
-
-`translate`, from the public [subtitle-it](https://github.com/specialone0007/subtitle-it)
-plugin, turns a film's subtitles into Turkish with ten kinds of subagent. It is the
-longest skill we have: 72,424 characters, more than four times the limit. A compaction
-keeps only its start, up to a third of the way into step 2 of 12. It was moved on a
-throwaway copy:
-
-| Today | Characters | New Home |
-| --- | --- | --- |
-| Header, opening, paths, how to run a script | 4,900 | `SKILL.md`: header, Purpose, Rules, Setup |
-| Time and usage: how to wait | 4,200 | `SKILL.md`, Setup, since nearly every step waits |
-| Steps 0 and 1: start, find the film | 2,400 | `references/starting.md` |
-| Step 2: pick the files | 7,300 | `references/choosing-sources.md` |
-| Step 2: build, on-screen text | 4,400 | `references/building.md` |
-| Step 2: read the picture | 5,800 | `references/picture.md`, for a video only |
-| Step 2: check against the speech | 8,500 | `references/speech-timing.md`, for a video only |
-| Steps 3 to 5: voices, film bible, its check | 9,700 | `references/film-bible.md` |
-| Steps 6 and 7: translate | 3,400 | `references/translating.md` |
-| Steps 8 and 9: assemble, check | 5,700 | `references/checking.md` |
-| Steps 10 to 11b: review, listen, fast lines | 5,500 | `references/reviewing.md` |
-| Step 12: deliver | 3,700 | `references/delivering.md` |
-| Step 12: what the report holds | 6,900 | `references/film-report.md` |
-| Step 12: the closing message | 300 | `SKILL.md`, Report Format |
-| `pack-tr.md`, `setup.md` | 16,700 | `references/`, unchanged but for their place |
-| `preferences-template.md` | 2,700 | `assets/`, unchanged but for its place |
-
-What the trial showed:
-
-- **It fits, with room.** `SKILL.md` came to about 13,000 characters.
-- **No wording was lost.** Of 574 sentences, 536 are there word for word. The other 38
-  differ only in a heading, a pointer or a path name.
-- **It still works as code.** All 1,719 of the plugin's tests pass. 11 of them had
-  looked for text at its old place, and were changed to read the whole folder or the new
-  path.
-- **The script missed at least seven mistakes,** all in the new lines of `SKILL.md`:
-  which file a run opens, when it ends, and what an input means. Five of them: "For an
-  `.srt`, say in the report that the picture was not read" sat in a file that such a run
-  never opens. One new line could stop a run for a setup it did not need. The update of
-  an older report never saw the rules for the report. Fix rounds used a prompt from a
-  file their step did not name. The worst one ended a run when no draft was written yet,
-  although the fix rounds exist to repair that. Walking through the runs found them.
-- **The old step numbers stayed,** because the plugin's documents and pictures use them.
-  "11b" is a step that was added later, when numbers could no longer move.
-
-What it did not show: no film has been translated with the moved version. And `pack-tr.md`
-still needs its list of sections, which takes a change to the test that caps its size.
-
-This skill also shows how one grows well. What a user corrects goes into that user's
-settings file, not into the skill. Work with one right answer moved into scripts. And a
-test caps the language pack's size, so a new case has to sharpen a rule that is there.
-
-One step then reads like this in `SKILL.md`:
-
-```markdown
-### 8-9. Assemble And Check
-
-Read `references/checking.md`. Its fix rounds use the prompt in
-`references/translating.md`.
-Done when: `check` lists no hard fail, or the fix rounds are used up. The run ends here
-when `check` still wrote no draft after the last fix round.
-```
-
 ## Where The Rules Came From
 
 | Source | What We Took |
