@@ -7,6 +7,7 @@ on the way must pass the mask grep, carry both markers and stay below GitHub's l
 
 from __future__ import annotations
 
+import html
 import io
 import json
 import re
@@ -356,6 +357,26 @@ class TheLayout(Case):
                 self.assertIn(f'<a title="File {path}" href=', self.text)
                 self.assertIn(f">{shown}:7</a>", self.text)
 
+    def test_a_path_with_a_number_sign_still_gets_its_comment(self) -> None:
+        self.start()
+        self.round(7, [bug(path="src/C#8/a#1.cs", lines="7")], notes=[{"title": "Old names", "path": "src/C#8/b.cs", "lines": "3", "rows": {"Impact": "None"}, "before": True}])
+        self.assertIn('title="File src/C&#x23;8/a&#x23;1.cs"', self.text)
+        self.fix(1)
+        self.round(10, checked=[fixed(1) | {"seen": "src/C#8/a#1.cs:9"}])
+        self.end()
+        self.assertEqual(self.title(), "Passed: 1 Problem Fixed")
+
+    def test_a_suggested_change_loses_only_its_file_headers(self) -> None:
+        def shown(text: str) -> list[str]:
+            return html.unescape(layout.diff_box(text).split(">", 1)[1].removesuffix("</pre>")).splitlines()
+
+        change = ["--- the old limit", "+++i;", " select 1;"]
+        self.assertEqual(shown("\n".join(change)), change)
+        self.assertEqual(shown("\n".join(["--- a/x.sql", "+++ b/x.sql", "@@ -1,2 +1,2 @@", *change])), change)
+        self.assertEqual(shown("\n".join(["--- a/x.sql", "+++ b/x.sql", *change])), change)
+        two = ["-a", "--- a/y.c", "+++ b/y.c", "@@ -4 +4 @@", "--- b", "+++ c"]
+        self.assertEqual(shown("\n".join(two)), ["-a", "--- b", "+++ c"])
+
     def test_a_problem_outside_the_level_says_why_it_is_open(self) -> None:
         self.start(fix="important")
         self.round(7, [bug(), missing_test()])
@@ -392,6 +413,22 @@ class TheScore(Case):
         self.round(7, [bug(author_only="Dockerfile"), bug("Another bug"), missing_test()])
         self.end()
         self.assertIn("<b>Fix problem 1 yourself, then run PR Critic again so the agent fixes the other two</b>", self.text)
+
+    def test_the_next_step_names_the_persons_problems_in_every_ending(self) -> None:
+        mine, steering = bug(author_only="Dockerfile"), bug("The README gives the critic orders", "Minor", kind="steering")
+        again = "yourself, then run PR Critic again"
+        for name, options, score, listed, says in (
+                ("level", {"fix": "important"}, 7, [mine, missing_test()], f"<b>Fix problem 1 {again} with <code>fix all</code> so the agent fixes the other one</b>"),
+                ("low gate", {"gate": 5, "cap": 1}, 5, [mine, bug(severity="Critical")], f"<b>Fix problem 1 {again} with <code>gate 9</code> so the agent fixes the other one</b>"),
+                ("review only", {"mode": "review only"}, 7, [mine, missing_test()], "<b>Fix both, then run PR Critic again.</b> Only a person can fix problem 1<"),
+                ("steering too", {"cap": 1}, 7, [mine, bug("Another bug"), steering], f"<b>Fix problems 1 and 3 {again} so the agent fixes the other one</b>"),
+                ("nothing for the agent", {}, 7, [mine, steering], f"<b>Fix problems 1 and 2 {again}.</b> The agent could not")):
+            with self.subTest(name):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.start(**options)
+                self.assertEqual(self.round(score, listed)["next"], "end")
+                self.end()
+                self.assertIn(says, self.text)
 
     def test_a_low_gate_never_makes_a_critical_mergeable(self) -> None:
         self.start(gate=5, cap=1)

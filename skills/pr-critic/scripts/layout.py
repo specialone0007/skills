@@ -233,7 +233,7 @@ def short_place(s: dict, p: dict) -> str:
     lines = str(p.get("lines") or "")
     whole = place(s, p).replace(">" + escape(p["path"] + (f":{lines}" if lines else "")) + "<", ">" + escape(short_name(p)) + "<")
     # `File ` keeps a long name apart from the equals sign: the two together read like a secret value
-    return re.sub(r"^<(a|code)", lambda m: f'<{m[1]} title="File {html.escape(p["path"])}"', whole)
+    return re.sub(r"^<(a|code)", lambda m: f'<{m[1]} title="File {escape(p["path"])}"', whole)
 
 
 # --- one problem --------------------------------------------------------------
@@ -241,10 +241,16 @@ def short_place(s: dict, p: dict) -> str:
 CODE_WIDTH = 62  # characters of a line of code that fit beside the other columns
 
 
+def file_header(lines: list[str], k: int) -> bool:
+    """A removed `-- note` and an added `++i` also start with three signs, so only the two lines of a header count."""
+    first, second, third = (lines[k:] + ["", ""])[:3]
+    return first.startswith("--- ") and second.startswith("+++ ") and (k == 0 or third.startswith("@@"))
+
+
 def diff_box(text: str) -> str:
-    out = []
-    for line in text.strip("\n").splitlines():
-        if line.startswith(("---", "+++", "@@")):
+    out, lines = [], text.strip("\n").splitlines()
+    for k, line in enumerate(lines):
+        if line.startswith("@@") or file_header(lines, k) or k and file_header(lines, k - 1):
             continue
         sign, code = line[:1], line[1:]
         inset = code[:len(code) - len(code.lstrip())]

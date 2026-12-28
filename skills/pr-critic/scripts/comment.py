@@ -541,8 +541,9 @@ def last_title(s: dict) -> str:
 def next_step(s: dict, over_push: str) -> str:
     """The one line that says who does what now, once the run is over."""
     opened = problems(s, "open")
-    author = [p for p in opened if p.get("author")]
     todo = [p for p in opened if pickable(p)]
+    mine = numbers([p["n"] for p in opened if not pickable(p)]) if len(todo) < len(opened) else ""  # what only a person can fix
+    other = f"so the agent fixes the other {WORDS[len(todo)] if len(todo) < len(WORDS) else len(todo)}"
     ci, ending = s.get("ci") or {}, s["ending"]
     if secrets_in(s):
         return "<b>Follow the four steps below</b>"
@@ -575,19 +576,22 @@ def next_step(s: dict, over_push: str) -> str:
         return f"<b>Look at {files} yourself and tell the agent {them} fine, or run PR Critic again.</b> Nothing else is open"
     if ending == "same":
         return "<b>Push new commits, then run PR Critic again.</b> Nothing changed since the last run"
-    if author and not todo:
-        return f"<b>Fix {numbers([p['n'] for p in author])} yourself, then run PR Critic again.</b> The agent could not"
-    if todo and passes(s):  # a low gate ended it with a Critical open
+    if not todo:
+        return f"<b>Fix {mine} yourself, then run PR Critic again.</b> The agent could not"
+    if passes(s):  # a low gate ended it with a Critical open
+        if mine:
+            return f"<b>Fix {mine} yourself, then run PR Critic again with <code>gate 9</code> {other}</b>"
         return f"<b>Run PR Critic again with <code>gate 9</code> so the agent fixes {every(len(todo))}</b>"
     if ending == "level":
         look = " and look at " + some([f"<code>{escape(f)}</code>" for f in unread(s)], 5) if unread(s) else ""
+        if mine:
+            return f"<b>Fix {mine} yourself{look}, then run PR Critic again with <code>fix all</code> {other}</b>"
         return f"<b>Fix {numbers([p['n'] for p in todo])} yourself{look}, or run PR Critic again with <code>fix all</code></b>"
-    if todo and ending in ("limit", "five", "stopped", "unticked", "unpicked"):
-        if author:
-            rest = f"other {WORDS[len(todo)] if len(todo) < len(WORDS) else len(todo)}"
-            return f"<b>Fix {numbers([p['n'] for p in author])} yourself, then run PR Critic again so the agent fixes the {rest}</b>"
+    if ending in ("limit", "five", "stopped", "unticked", "unpicked"):
+        if mine:
+            return f"<b>Fix {mine} yourself, then run PR Critic again {other}</b>"
         return f"<b>Run PR Critic again so the agent fixes {every(len(todo))}, or fix {'it' if len(todo) == 1 else 'them'} yourself first</b>"
-    return f"<b>Fix {every(len(opened))}, then run PR Critic again</b>"
+    return f"<b>Fix {every(len(opened))}, then run PR Critic again" + (f".</b> Only a person can fix {mine}" if mine else "</b>")
 
 
 def answer_part(s: dict) -> tuple[str, str, list[str]]:
