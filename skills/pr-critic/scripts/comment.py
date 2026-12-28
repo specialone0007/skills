@@ -1157,7 +1157,8 @@ BOX = re.compile(r"^- \[([ xX])\] ", re.M)
 def ticks(run: Run, _d: dict) -> dict:
     """What the person ticked, from wait-body.lf (posted) and live-body.lf (on GitHub now)."""
     posted, live = ((run.dir / f"{n}-body.lf").read_text(encoding="utf-8").replace("\r", "").rstrip("\n") for n in ("wait", "live"))
-    picked = [int(n) for n in re.findall(r"^- \[[xX]\] <!--(\d+)-->", live, re.M)]
+    # a waiting comment of version 0.4.1 has the number in bold before the title
+    picked = [int(new or old) for new, old in re.findall(r"^- \[[xX]\] (?:<!--(\d+)-->|.*?\*\*(\d+)\. )", live, re.M)]
     words = [w.lower().split()[0] for w in re.findall(r"^- \[[xX]\] \*\*(Go on|Stop here|Finish):\*\*", live, re.M)]
     word = next((w for w in ("stop", "finish", "go") if w in words), "")
     other = BOX.sub("- [ ] ", posted) != BOX.sub("- [ ] ", live)

@@ -1032,6 +1032,16 @@ class ManualMode(Case):
         self.fix(2)
         self.assertEqual(self.round(7, checked=[{"n": 1, "now": "open"}, fixed(2)])["next"], "wait")
 
+    def test_ticks_in_a_comment_of_version_0_4_1_still_count(self) -> None:
+        self.wait()
+        self.text = ("- [x] <picture><img alt=\"Important\"></picture>&nbsp;&nbsp;**1. A cancelled upload is sent again**\n  <details><summary>Bug</summary></details>\n"
+                     "- [x] **12. No test covers the last retry** · Minor\n\n"
+                     "- [ ] **Go on:** fix the ticked problems, then have a fresh critic check them\n- [ ] **Stop here:** end the run\n")
+        out = self.tick(lambda t: t.replace("- [ ] **Go on:**", "- [x] **Go on:**"))
+        self.assertEqual((out["word"], out["fix"], out["other_edit"]), ("go", [1, 12], False))
+        out = self.tick(lambda t: t.replace("- [ ] **Go on:**", "- [x] **Go on:**").replace("- [x]", "- [ ]", 1))
+        self.assertEqual((out["word"], out["fix"]), ("go", [12]))
+
     def test_a_stop_wins_over_go_on(self) -> None:
         self.wait()
         out = self.tick(lambda t: t.replace("- [ ] **Go on:**", "- [x] **Go on:**").replace("- [ ] **Stop here:**", "- [X] **Stop here:**"))
