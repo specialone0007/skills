@@ -463,20 +463,23 @@ def about(rows: list[tuple[str, str, str]]) -> list[str]:
 
 # --- the page -----------------------------------------------------------------
 
-def secret_steps(files: list[str], keys: list[str], what: str, local: dict | None, clear: bool, maybe_out: bool) -> str:
-    """What the author does. `local`: a commit that is not pushed yet holds one of them, and a push would send it."""
+def secret_steps(files: list[str], keys: list[str], what: str, local: dict | None, clear: bool, maybe_out: bool, kept: list[str]) -> str:
+    """What the author does. `local`: a commit that is not pushed yet holds one of them, and a push would send it. `kept`: the
+    files the base branch has too, so only the key goes."""
     one, them = len(files) + len(keys) == 1, "it" if len(files) + len(keys) == 1 else "them"
-    names = some([f"<code>{signs(escape(f))}</code>" for f in files], 5)
+    gone = [f for f in files if f not in kept]
+    names, stay = (some([f"<code>{signs(escape(f))}</code>" for f in x], 5) if x else "" for x in (gone, kept))
     shown = [f for f in files if f != WITHHELD]
-    commands = [f"git rm -f --cached --ignore-unmatch {from_the_top(f)}" if local else f"git rm --cached {quote_path(f)}" for f in shown[:100]]
+    commands = [f"git add {from_the_top(f)}" if f in kept else f"git rm -f --cached --ignore-unmatch {from_the_top(f)}" if local else f"git rm --cached {quote_path(f)}" for f in shown[:100]]
     commands += [f"# and {len(shown) - 100} more"] * (len(shown) > 100) + ["# and the file whose name is only in your session's chat"] * (len(shown) < len(files))
     if local:
-        commands = [f"git reset --soft {local['reset'][:12]}", *commands, *["git add :/.gitignore"] * bool(files), *["git add -u"] * bool(keys), "git commit"]
+        commands = [f"git reset --soft {local['reset'][:12]}", *commands, *["git add :/.gitignore"] * bool(gone), *["git add -u"] * bool(keys), "git commit"]
     # a copy button needs a fence, and a fence shows `#1`, a backquote or a tag in a name as it is
     plain_names = not any(re.search(r"#\d|[`<&]", c) for c in commands)
     block = ["   ```text", *[f"   {c}" for c in commands], "   ```"] if plain_names else [
         '   <pre lang="text">' + "&#xA;".join(signs(escape(c)) for c in commands) + "</pre>", ""]
-    keep = [f"**Keep the {'file' if len(files) == 1 else 'files'} out.** Add {names} to `.gitignore`."] * bool(files)
+    keep = [f"**Keep the {'file' if len(gone) == 1 else 'files'} out.** Add {names} to `.gitignore`."] * bool(gone)
+    keep += [f"**Take the key out of {stay}**, and keep the {'file' if len(kept) == 1 else 'files'}: the base branch has {'it' if len(kept) == 1 else 'them'} too."] * bool(kept)
     keep += [f"**Take the {'key' if len(keys) == 1 else 'keys'} out of the code**, and read {'it' if len(keys) == 1 else 'them'} from the environment."] * bool(keys)
     replace = "in these files" if files and keys else f"the {'file holds' if len(files) == 1 else 'files hold'}" if files else "that is in the code"
     return "\n".join([
@@ -517,7 +520,7 @@ def draw(s: dict, view: dict, trim: int) -> str:
     files, keys = view.get("secret") or [], view.get("keys") or []
     secret = files + keys
     if secret:
-        parts += ["### What to Do, in This Order", secret_steps(files, keys, s["what"], view.get("local"), view.get("clear", False), view.get("maybe_out", False))]
+        parts += ["### What to Do, in This Order", secret_steps(files, keys, s["what"], view.get("local"), view.get("clear", False), view.get("maybe_out", False), view.get("kept") or [])]
     state = lambda name: by_level([p for p in s["problems"] if p["state"] == name and not (secret and p["kind"] == "secret")])
     to = max([wide(short_name(p)) for p in s["problems"] + s["notes"] if p.get("path") and p["path"] != WITHHELD], default=0)
     still = state("open")

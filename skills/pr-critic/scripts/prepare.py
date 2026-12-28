@@ -65,7 +65,7 @@ PRINT = "Your report is one JSON object. Your final message is that object and n
 # --- git ----------------------------------------------------------------------
 
 # a person's own settings that would change what is read here
-PLAIN = [x for setting in ("core.quotePath=false", "log.showSignature=false", "log.showRoot=true", "color.ui=false", "diff.suppressBlankEmpty=false")
+PLAIN = [x for setting in ("core.quotePath=false", "log.showSignature=false", "log.showRoot=true", "color.ui=false", "log.diffMerges=separate", "diff.suppressBlankEmpty=false")
          for x in ("-c", setting)]
 
 
@@ -98,6 +98,56 @@ def names(root: Path, base: str, head: str) -> list[str]:
     """Every path of the change that still exists on the head."""
     raw = git(root, "diff", "--no-ext-diff", "--name-only", "--diff-filter=d", "-z", base, head)
     return [p for p in raw.decode("utf-8", "replace").split("\0") if p]
+
+
+def on(root: Path, sha: str, path: str) -> bool:
+    return bool(git(root, "--literal-pathspecs", "ls-tree", "--name-only", sha, "--", path))
+
+
+RENAMES = ("-M", "-l3000")  # a person's own settings can switch renames off, or give up on them early
+
+
+def renamed(root: Path, p: Patterns, base: str, head: str) -> dict[str, list[str]]:
+    """The files of the change with a name that is not on the secret-file list, though what they hold comes from a file of
+    that list: {path: the names on the list}. Git's renames show it, and so does content that is the same to the byte, as when
+    a new `.env` takes the place of the one that moved. Every commit is read, merges too, because a file that the change adds
+    and then renames is only a new file between the base and the head."""
+    entries = []  # (the names before and now, the id of the content now)
+    for args in (["diff", base, head], ["log", "-m", "--format=", head, "--not", base]):
+        raw = git(root, args[0], "--no-ext-diff", *RENAMES, "--raw", "--no-abbrev", "-z", *args[1:]).decode("utf-8", "replace")
+        parts = iter(x.lstrip("\n") for x in raw.split("\0"))
+        for x in parts:
+            if x:  # `:100644 100644 <id> <id> R100`, then the old name and the new one; one name when it kept it
+                _, mode, _, blob, status = x.split(" ")
+                both_ = [next(parts) for _ in range(2 if status[0] in "RC" else 1)]
+                if mode not in ("000000", "160000"):
+                    entries.append((both_, blob))
+    tree = [x.partition("\t") for x in git(root, "ls-tree", "-r", "-z", base).decode("utf-8", "replace").split("\0") if x]
+    on_list: dict[str, set[str]] = {}
+    for path, blob in [(path, x.split(" ")[2]) for x, _, path in tree] + [(x[-1], blob) for x, blob in entries]:
+        if p.listed(path) or p.maybe.search(path):
+            on_list.setdefault(blob, set()).add(path)
+    used = {blob for _, blob in entries} & set(on_list)
+    blank = {blob for blob in used if not git(root, "cat-file", "blob", blob).strip()}
+    empty = git(root, "hash-object", "--stdin", given=b"").decode().strip()  # Git pairs any two empty files
+    before: dict[str, set[str]] = {}
+    for x, blob in entries:
+        if blob != empty:
+            before.setdefault(x[-1], set()).update(x[:-1], on_list[blob] if blob in used - blank else ())
+    found = {}
+    for path in before:
+        if p.samples.search(path) or p.secret.search(path):
+            continue
+        names_, look = set(), [path]
+        while look:
+            more = before.get(look.pop(), set()) - names_
+            names_ |= more
+            look += more
+        # a name that is itself decided by content is Critical with any key, so another such file never excuses it
+        old = sorted((x for x in names_ - {path} if p.listed(x) or p.maybe.search(x) and not p.maybe.search(path)), key=lambda x: (not p.listed(x), x))
+        if old:
+            found[path] = old
+    return found
 
 
 def resolves(root: Path, sha: str | None) -> bool:
@@ -185,22 +235,31 @@ class Patterns:
         if len(self.exclusions) < 10 or self.exclusions[0] != ".":
             raise Stop("references/secrets.md lost its exclusions, so no diff is written.")
 
+    def listed(self, path: str) -> bool:
+        """On the secret-file list by its name alone."""
+        return bool(self.secret.search(path) and not self.sample.search(path))
+
 
 # --- the four checks ----------------------------------------------------------
 
-def check_1(root: Path, p: Patterns, base: str, head: str, paths: list[str]) -> tuple[list[str], list[str], list[str]]:
-    """Secret files: (Critical by path, files of the list that the base already tracks, rows)."""
+def check_1(root: Path, p: Patterns, base: str, head: str, paths: list[str], was: dict[str, list[str]] | None = None) -> tuple[list[str], list[str], list[str]]:
+    """Secret files: (Critical by path, files of the list that the base already tracks, rows). `was` comes from `renamed`."""
     critical, tracked, rows = [], [], []
     for path in paths:
-        named = p.secret.search(path) and not p.sample.search(path)
-        if named or p.maybe.search(path) and holds_key(root, p, head, path):
-            # a name that says nothing is only excused when the version on the base held a key too
-            if git(root, "--literal-pathspecs", "ls-tree", "--name-only", base, "--", path) and (named or holds_key(root, p, base, path)):
+        old = (was or {}).get(path, [])
+        named = p.listed(path) or any(map(p.listed, old))
+        if named or (old or p.maybe.search(path)) and holds_key(root, p, head, path):
+            # a file that got a secret file's content is excused by that file, never by an ordinary one it replaced
+            kept = [x for x in old or [path] if on(root, base, x)]
+            new_key = kept and holds_key(root, p, head, path) and not any(holds_key(root, p, base, x) for x in kept)
+            note = f"renamed from {old[0]}, " if old else ""
+            # a file the base has is excused, but never a private key that the change puts into it
+            if kept and not new_key:
                 tracked.append(path)
-                rows.append(f"{path}, already tracked on the base branch, judged by check 2")
+                rows.append(f"{path}, {note}already tracked on the base branch, judged by check 2")
             else:
                 critical.append(path)
-                rows.append(f"{path}, " + ("Critical" if named else "private key material"))
+                rows.append(f"{path}, {note}" + ("private key material" if kept or not named else "Critical"))
     return critical, tracked, rows
 
 
@@ -210,16 +269,16 @@ PAIR = re.compile(r"""([A-Za-z_][A-Za-z0-9_-]*)["']?\s*([=:])(?!=)""")
 PLAIN_NAME = re.compile(r"[A-Z][A-Z0-9_]*|[a-z][a-z0-9_-]*")
 
 
-def check_2(root: Path, p: Patterns, head: str, paths: list[str]) -> list[str]:
+def check_2(root: Path, p: Patterns, head: str, paths: list[str], was: dict[str, list[str]] | None = None) -> list[str]:
     """Names and value lengths of a sample or tracked file, never a value."""
-    return [row for row, _, _ in values_2(root, p, head, paths)]
+    return [row for row, _, _ in values_2(root, p, head, paths, was or {})]
 
 
-def values_2(root: Path, p: Patterns, head: str, paths: list[str]) -> list[tuple[str, str, str]]:
+def values_2(root: Path, p: Patterns, head: str, paths: list[str], was: dict[str, list[str]]) -> list[tuple[str, str, str]]:
     """The rows of check 2, each with its name and its value. The value is only compared, and never leaves this script."""
     rows = []
     for path in paths:
-        if KEY_FILE.search(path):
+        if any(map(KEY_FILE.search, [path, *was.get(path, [])])):
             rows.append((f"{path}, changed, content not shown", "", ""))
             continue
         other = 0
@@ -395,6 +454,12 @@ class Sent:
         return old, any(public for _, public, _ in found) and not any(new for new, _, _ in found), bool(x.get("inside")) and any(now for _, _, now in found)
 
 
+def left_out(was: dict[str, list[str]], paths: list[str]) -> list[str]:
+    """The exclusions for these renamed files. Both names: with only the new one left out, Git shows the old file as deleted,
+    line by line."""
+    return [f":(exclude,top,literal){x}" for x in dict.fromkeys(y for path in paths if path in was for y in (path, *was[path]))]
+
+
 def still_as_accepted(root: Path, head: str, state: dict) -> list[str]:
     """The unread files a person accepted that are the same on this commit."""
     found = state.get("accepted") or {}
@@ -403,28 +468,33 @@ def still_as_accepted(root: Path, head: str, state: dict) -> list[str]:
     return [path for path, x in found.items() if x["sha"] in changed and path not in changed[x["sha"]]]
 
 
-def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: list[str], diff: list[str], state: dict) -> tuple[dict, list[str], list[str]]:
+def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: list[str], diff: list[str], state: dict,
+                         was: dict[str, list[str]]) -> tuple[dict, list[str], list[str]]:
     """What the commits hold that a push would still send, though the newest one may no longer: (unpushed.json, rows for
     check 2, rows for check 3)."""
     base, there = f["base"], f["there"]
     sent = Sent(root, base, head, there)
     commits = sent.commits
-    files = [path for path, shas in commits.items() if any(check_1(root, p, base, sha, [path])[0] for sha in shas)]
+    files, hidden = [], []  # hidden: a secret file under another name
+    for path, shas in commits.items():
+        hits = [check_1(root, p, base, sha, [path], was) for sha in shas]
+        files += [path] * any(x[0] for x in hits)
+        hidden += [path] * (path in was and any(x[0] or x[1] for x in hits))
     named = {x["n"]: sent.state(x) for x in state.get("problems", []) if x["state"] == "open" and x["kind"] == "secret" and not p.secret.search(x["path"] or "")}
     blocked, public = [n for n, x in named.items() if x[0]], [n for n, x in named.items() if x[1] and not x[0]]
     left = [n for n, x in named.items() if x[2]]
 
-    envs, gone_2 = [x for x in commits if p.samples.search(x) or p.secret.search(x) and x not in files], []
+    envs, gone_2 = [x for x in commits if p.samples.search(x) or (p.secret.search(x) or x in hidden) and x not in files], []
     for path in envs:
-        now = {x[1:] for x in values_2(root, p, head, [path])} if path in paths else set()
+        now = {x[1:] for x in values_2(root, p, head, [x for x in paths if x == path or path in was.get(x, [])], was)}
         for sha in commits[path]:
-            for row, *what in values_2(root, p, sha, [path]):
+            for row, *what in values_2(root, p, sha, [path], was):
                 if len(what[1]) >= 24 and not p.placeholder.search(what[1].lower()) and tuple(what) not in now:
                     now.add(tuple(what))
                     gone_2.append(f"{row}, in commit {sha[:12]}, which is not pushed yet, and gone from the newest one")
     seen, gone_3 = {x[1:] for x in values_3(p, diff)}, []
     # the exclusions go by name, so the files that hold no key after all are looked at one by one
-    looks = [((), p.exclusions)] + [(("--literal-pathspecs",), [x]) for x in commits if p.maybe.search(x) and not p.secret.search(x) and x not in files]
+    looks = [((), [*p.exclusions, *left_out(was, hidden)])] + [(("--literal-pathspecs",), [x]) for x in commits if p.maybe.search(x) and not p.secret.search(x) and x not in files and x not in hidden]
     logs = [one for first, only in looks for one in by_commit(git(
         root, *first, "log", "-p", "--no-merges", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
         "--format=%x01%H", head, *there, "--", *only), "\n")]
@@ -644,7 +714,8 @@ def will_be_linked(root: Path, d: dict, base: str, head: str, there: list[str]) 
     if not pushes:
         return False
     p, commits = Patterns(), unpushed(root, head, there)
-    return not check_1(root, p, base, head, names(root, base, head))[0] and not any(check_1(root, p, base, sha, [x])[0] for x, shas in commits.items() for sha in shas)
+    was = renamed(root, p, base, head)
+    return not check_1(root, p, base, head, names(root, base, head), was)[0] and not any(check_1(root, p, base, sha, [x], was)[0] for x, shas in commits.items() for sha in shas)
 
 
 def issue(folder: Path, args: list[str]) -> dict:
@@ -719,11 +790,14 @@ def round_(folder: Path, args: list[str]) -> dict:
                    "Go back to that commit, or run `begin` for a new run.")
     before = folder / f"before-r{k}.json"
     paths = names(root, base, head)
-    critical, tracked, rows_1 = check_1(root, p, base, head, paths)
+    was = renamed(root, p, base, head)
+    critical, tracked, rows_1 = check_1(root, p, base, head, paths, was)
+    out_too = left_out(was, critical + tracked)
+    exclusions = [*p.exclusions, *out_too]
     stat = git(root, "diff", "--no-ext-diff", "--no-color", "--stat=1000", base, head).decode("utf-8", "replace").rstrip("\n")
-    raw = git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--", *p.exclusions)
+    raw = git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--", *exclusions)
     # the exclusions go by name; one that holds no key after all goes back in, so the critic reads it like any other file
-    shown = set(git(root, "diff", "--no-ext-diff", "--name-only", "--diff-filter=d", "-z", base, head, "--", *p.exclusions).decode("utf-8", "replace").split("\0"))
+    shown = set(git(root, "diff", "--no-ext-diff", "--name-only", "--diff-filter=d", "-z", base, head, "--", *exclusions).decode("utf-8", "replace").split("\0"))
     harmless = [x for x in paths if x not in shown and x not in critical and x not in tracked and not p.samples.search(x)]
     for x in harmless:
         more = git(root, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--", x)
@@ -740,13 +814,14 @@ def round_(folder: Path, args: list[str]) -> dict:
     diff_file = folder / f"diff-r{tag}.patch"
     diff_file.write_bytes(raw)
     diff = lines_of(raw)
-    local, gone_2, gone_3 = waiting_to_be_pushed(root, p, f, head, paths, diff, state)
+    local, gone_2, gone_3 = waiting_to_be_pushed(root, p, f, head, paths, diff, state, was)
     local["accepted"] = still_as_accepted(root, head, state)
+    local["kept"] = [x for x in dict.fromkeys(critical + local["files"]) if on(root, head, x) and any(on(root, base, y) for y in (x, *was.get(x, [])))]
     local["change"] = sorted(set(git(root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head).decode("utf-8", "replace").split("\0")) - {""})
     save(folder, "unpushed.json", json.dumps(local, indent=1, ensure_ascii=False) + "\n")
     rows_1 += [f"{x}, Critical: a commit that is not pushed yet holds it" for x in local["files"] if x not in critical]
     critical += [x for x in local["files"] if x not in critical]
-    checks = {"check 1, secret files": rows_1, "check 2, sample and tracked files": check_2(root, p, head, [x for x in paths if p.samples.search(x)] + tracked) + gone_2,
+    checks = {"check 1, secret files": rows_1, "check 2, sample and tracked files": check_2(root, p, head, [x for x in paths if p.samples.search(x)] + tracked, was) + gone_2,
               "check 3, long literals": check_3(p, diff) + gone_3, "check 4, new environment reads": check_4(root, p, head, diff)}
     body = (folder / "body.md").read_text(encoding="utf-8")
     fence = "`" * max(3, *(len(x) + 1 for x in re.findall(r"`{3,}", body + stat)), 3)
@@ -768,6 +843,9 @@ def round_(folder: Path, args: list[str]) -> dict:
     earlier = f"{before.as_posix()}" if k > 1 or f.get("again") else "none, this is the first round"
     header = HEADER.format(k=k, report=(SAVE if SANDBOX[via] == "prompt only" else PRINT).format(file=findings), params=params_file, diff=diff_file.as_posix(),
                            before=earlier, skill=SKILL.as_posix(), root=f["root"])
+    if out_too:
+        header += ("- files whose content comes from a file on the secret-file list, so they are on it too: never open one, and add these to the exclusions of every search: "
+                   + " ".join(shlex.quote(x) for x in out_too) + "\n")
     prompt = save(folder, f"critic-r{tag}.md", header + "\n" + sections() + "\n" + (SKILL / "references" / "findings.md").read_text(encoding="utf-8"))
     begun = {"start": save(folder, "start.json", json.dumps(
         {x: v for x, v in d.items() if v not in (None, "", [])} | {"head": head, "run_id": f["run_id"], "linked": f["linked"], "secret_files": critical},

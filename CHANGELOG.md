@@ -2,6 +2,14 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.1] - 2026-12-28
+
+### Fixed
+
+- `pr-critic`: a secret file that the change renames or copies, such as `.env` to `settings.txt`, is still treated as a secret file. Before, the critic could read what was in it.
+- `pr-critic`: a private key that the change puts into a file the project already has, such as `.npmrc` or `server.pem`, is now Critical and stops the push. The comment then says to take out the key and keep the file.
+- `pr-critic`: with `same as`, the link to the other PR's comment has to be in the same repository.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed
@@ -127,6 +135,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.5.1]: https://github.com/specialone0007/skills/releases/tag/v0.5.1
 [0.5.0]: https://github.com/specialone0007/skills/releases/tag/v0.5.0
 [0.4.1]: https://github.com/specialone0007/skills/releases/tag/v0.4.1
 [0.4.0]: https://github.com/specialone0007/skills/releases/tag/v0.4.0

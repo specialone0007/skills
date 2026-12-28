@@ -20,8 +20,9 @@ Anchored to a whole file name, so `app/secrets.py` or `kubeconfig_loader.go` is 
 - `secrets.(json|yaml|yml|toml|env|properties|txt)`; `service-account*.json`
 - every name above with `.bak`, `.old`, `.orig` or `.backup` added, such as `id_rsa.bak` or `server.pem.old`
 - decided by content, not by name: `*.asc`, any other name that starts with `id_rsa`, `id_dsa`, `id_ecdsa` or `id_ed25519`, such as `id_rsa_ci.pub`, and any other `*.bak`, `*.old`, `*.orig` and `*.backup`, when it carries private key material; check 1's second command decides it
+- a file that was one of these until the change renamed or copied it, such as `.env` moved to `settings.txt`
 
-A file on this list that the base branch already tracks is judged by its values like a sample, not Critical by name: the project keeps it on purpose, such as an `.npmrc` with settings only.
+A file on this list that the base branch already tracks is judged by its values like a sample, not Critical by name: the project keeps it on purpose, such as an `.npmrc` with settings only. A private key that the change puts into it is Critical all the same.
 
 ## Check 1: Secret Files In The Diff
 
@@ -35,7 +36,9 @@ git -c core.quotePath=false diff --name-only --diff-filter=d -z <base> <head> | 
 
 It runs in every round, so before `start` and again after every fix commit, before `reading`: the paths it marks Critical are that input's `secret_files`.
 
-A hit that is not on the base branch is Critical by name alone; `git cat-file -e <base>:<path>` settles that, exit 0 meaning tracked on base, and check 2 reads those. The comment cites the path and nothing else. Every push is blocked until the author takes it out: `git rm --cached <path>` and a new commit for a file that is already pushed, and a new value for every key it held.
+A hit that is not on the base branch is Critical by name alone; `git cat-file -e <base>:<path>` settles that, exit 0 meaning tracked on base. A tracked one is Critical too when it holds private key material and its version on the base does not; check 2 reads the others. The comment cites the path and nothing else. Every push is blocked until the author takes it out: `git rm --cached <path>` and a new commit for a file that is already pushed, and a new value for every key it held. From a file that the base has too, the author takes only the key.
+
+**Renamed files.** A new name can hide a secret file, so `scripts/prepare.py` looks for renames, and for content that is the same to the byte, between the base and the head and in every commit of the change. Such a file is judged as if it still had its old name, its row names both, and both stay out of the cached diff: with only the new one left out, Git shows the old file in full. A file that was also edited can escape this when Git no longer sees a rename: after heavy edits, or when the old name still exists or the new name was already in use.
 
 **Commits that are not pushed yet.** A push sends every commit, not only the newest state, so a secret that a later commit took out is still published with the older one. `scripts/prepare.py` therefore looks at every commit of `<base>..<head>` that the place this branch is pushed to does not have yet: not in the PR's head, the base branch or a branch of that remote. What only another remote holds counts as not pushed. It keeps the result in `unpushed.json` in the run folder, which `scripts/comment.py` reads.
 

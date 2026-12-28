@@ -341,6 +341,200 @@ class ARound(Repo):
         self.assertNotIn(VALUE, params + self.read("diff-r1.patch"))
 
 
+    def two_commits(self, first, second) -> dict:
+        """The base holds what `first` writes, and the change is what `second` does: the params and the diff are read back."""
+        if not self.git("branch", "--list", "two"):
+            self.addCleanup(lambda: (self.git("checkout", "-qf", "feat/upload-retry"), self.git("branch", "-qD", "two")))
+        self.git("checkout", "-qfB", "two", "main")
+        first()
+        self.git("add", "-Af")
+        self.git("commit", "-qm", "base")
+        base = self.git("rev-parse", "HEAD")
+        second()
+        self.git("add", "-Af")
+        self.git("commit", "-qm", "change")
+        self.begin(branch="two", place="file", number=None, pr_head="none", body=None, base_tip=base)
+        out = self.ok("round", "1")
+        self.seen = self.read("params-r1.md") + self.read("diff-r1.patch") + self.read("critic-r1.md")
+        self.assertNotIn(VALUE, self.seen)
+        return out
+
+    def test_a_private_key_put_into_a_tracked_file_is_critical(self) -> None:
+        key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n"
+
+        def first() -> None:
+            self.put(".npmrc", "save-exact=true\n")
+            self.put("test/server.pem", "-----BEGIN CERTIFICATE-----\nabc\n")
+            self.put("test/old.pem", key)
+
+        def second() -> None:
+            self.put(".npmrc", "save-exact=true\n" + key)
+            self.put("test/server.pem", "-----BEGIN CERTIFICATE-----\nabc\n" + key)
+            self.put("test/old.pem", key + "# a comment\n")
+        out = self.two_commits(first, second)
+        self.assertEqual(sorted(out["secret_files"]), [".npmrc", "test/server.pem"])
+        self.assertIn(".npmrc, private key material", self.seen)
+        self.assertIn("test/old.pem, already tracked on the base branch", self.seen)
+        self.assertEqual(sorted(json.loads(self.read("unpushed.json"))["kept"]), [".npmrc", "test/server.pem"])
+
+    def test_a_renamed_secret_file_is_still_one(self) -> None:
+        key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n"
+
+        def first() -> None:
+            self.put(".env.prod", f"A={VALUE}\nB=2\nC=3\n")
+            self.put("deploy.bak", key)
+            self.put("ci/.npmrc", "a=1\nb=2\nc=3\nd=4\ne=5\nf=6\ng=7\nh=8\ni=a long line of settings\nj=another long line of settings\n" * 2)
+            self.put("secrets.txt", "")
+            self.put(".env.docs", "HOST=\nPORT=\n")
+            self.put("notes.old", "call them\n")
+
+        def second() -> None:
+            self.git("mv", ".env.prod", "settings [1].txt")
+            self.git("mv", "deploy.bak", "deploy.txt")
+            self.git("mv", "ci/.npmrc", "ci/npm.txt")
+            self.put("ci/npm.txt", (self.root / "ci/npm.txt").read_text(encoding="utf-8") + key)
+            self.git("mv", "secrets.txt", "empty.txt")
+            self.git("mv", ".env.docs", ".env.example")
+            self.git("mv", "notes.old", "notes.txt")
+        out = self.two_commits(first, second)
+        self.assertEqual(out["secret_files"], ["ci/npm.txt"])
+        self.assertIn("settings [1].txt, renamed from .env.prod, already tracked on the base branch", self.seen)
+        self.assertIn(f"settings [1].txt line 1 A value_len={len(VALUE)}", self.seen)
+        self.assertIn("deploy.txt, renamed from deploy.bak, already tracked on the base branch", self.seen)
+        self.assertIn("ci/npm.txt, renamed from ci/.npmrc, private key material", self.seen)
+        self.assertIn("':(exclude,top,literal)settings [1].txt'", self.read("critic-r1.md"))
+        self.assertIn("+++ b/notes.txt", self.read("diff-r1.patch"))
+        self.assertEqual(json.loads(self.read("unpushed.json"))["kept"], ["ci/npm.txt"])
+
+    def test_a_secret_file_the_change_adds_and_then_renames_is_critical(self) -> None:
+        def second() -> None:
+            self.put(".env.prod", f"A={VALUE}\nB=2\n")
+            self.git("add", "-Af")
+            self.git("commit", "-qm", "one")
+            self.git("mv", ".env.prod", "a.txt")
+            self.git("commit", "-qm", "two")
+            self.git("mv", "a.txt", "b.txt")
+        out = self.two_commits(lambda: self.put("x.txt", "x\n"), second)
+        self.assertEqual(sorted(out["secret_files"]), [".env.prod", "a.txt", "b.txt"])
+        self.assertIn("b.txt, renamed from .env.prod, Critical", self.seen)
+
+    def commit(self, message: str = "more") -> None:
+        self.git("add", "-Af")
+        self.git("commit", "-qm", message)
+
+    def test_a_key_taken_out_again_leaves_the_file_in_the_project(self) -> None:
+        def second() -> None:
+            self.put(".npmrc", f"a=1\n-----BEGIN PRIVATE KEY-----\n{VALUE}\n")
+            self.commit()
+            self.put(".npmrc", "a=1\n")
+            self.put("y.txt", "y\n")
+        out = self.two_commits(lambda: self.put(".npmrc", "a=1\n"), second)
+        self.assertEqual(out["secret_files"], [".npmrc"])
+        self.assertEqual(json.loads(self.read("unpushed.json"))["kept"], [".npmrc"])
+
+    def test_a_renamed_secret_file_gives_no_row_that_sends_the_critic_to_it(self) -> None:
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                def second() -> None:
+                    if edited:
+                        self.put(".env.prod", f"API_KEY={VALUE}\nB=2\nC=3\nD=4\n")
+                        self.commit()
+                    self.git("mv", ".env.prod", "settings.txt")
+                self.two_commits(lambda: self.put(".env.prod", f"API_KEY={'' if edited else VALUE}\nB=2\nC=3\n"), second)
+                self.assertIn(f"settings.txt line 1 API_KEY value_len={len(VALUE)}", self.seen)
+                self.assertNotIn("gone from the newest one", self.read("params-r1.md"))
+
+    def test_a_rename_inside_a_merge_is_seen(self) -> None:
+        def second() -> None:
+            self.put(".env.local", f"A={VALUE}\nB=2\n")
+            self.commit()
+            self.git("checkout", "-qb", "side", "HEAD~1")
+            self.addCleanup(lambda: self.git("branch", "-qD", "side"))
+            self.put("side.txt", "side\n")
+            self.commit()
+            self.git("checkout", "-q", "two")
+            self.git("merge", "-q", "--no-ff", "--no-commit", "side")
+            self.git("mv", ".env.local", "s.txt")
+        out = self.two_commits(lambda: self.put("x.txt", "x\n"), second)
+        self.assertEqual(sorted(out["secret_files"]), [".env.local", "s.txt"])
+
+    def test_a_secret_file_whose_content_moves_without_a_rename_is_seen(self) -> None:
+        def replaced() -> None:
+            self.git("mv", ".env.prod", "settings.txt")
+            self.put(".env.prod", "A=\n")
+
+        def over() -> None:
+            self.git("mv", "-f", ".env.prod", "used.txt")
+
+        def copied() -> None:
+            self.put("copy.txt", f"A={VALUE}\nB=2\n")
+        for second, name in ((replaced, "settings.txt"), (over, "used.txt"), (copied, "copy.txt")):
+            with self.subTest(name=name):
+                def first() -> None:
+                    self.put(".env.prod", f"A={VALUE}\nB=2\n")
+                    self.put("used.txt", "in use\n")
+                self.assertEqual(self.two_commits(first, second)["secret_files"], [])
+                self.assertIn(f"{name}, renamed from .env.prod, already tracked on the base branch", self.seen)
+
+    def test_an_ordinary_file_does_not_excuse_the_secret_file_that_replaced_it(self) -> None:
+        def second() -> None:
+            self.put(".env.prod", f"A={VALUE}\nB=2\n")
+            self.commit()
+            self.git("mv", "-f", ".env.prod", "used.txt")
+        out = self.two_commits(lambda: self.put("used.txt", "in use\n"), second)
+        self.assertEqual(sorted(out["secret_files"]), [".env.prod", "used.txt"])
+
+    def test_an_older_key_in_a_renamed_file_blocks_the_push(self) -> None:
+        settings = "".join(f"setting-{i}=a long line of settings\n" for i in range(20))
+
+        def second() -> None:
+            self.git("mv", ".npmrc", "npm.txt")
+            self.put("npm.txt", settings + f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n")
+            self.commit()
+            self.put("npm.txt", settings)
+        self.assertEqual(self.two_commits(lambda: self.put(".npmrc", settings), second)["secret_files"], ["npm.txt"])
+
+    def test_renames_that_hide_nothing_or_nothing_new(self) -> None:
+        key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n+/xyzzyplugh=\n"
+
+        def first() -> None:
+            self.put("deploy.pem", key)
+            self.put("deploy.txt", "harmless\n")
+            self.put("secrets.txt", "\n")
+            self.put("a.txt", "one ordinary file\n")
+
+        def second() -> None:
+            self.git("rm", "-q", "deploy.txt")
+            self.commit()
+            self.git("mv", "deploy.pem", "deploy.txt")
+            self.git("mv", "a.txt", "b.txt")
+            self.put("blank.txt", "\n")
+        out = self.two_commits(first, second)
+        self.assertEqual(out["secret_files"], [])
+        self.assertIn("deploy.txt, changed, content not shown", self.seen)
+        self.assertNotIn("xyzzyplugh", self.seen)
+        self.assertNotIn("blank.txt, renamed", self.seen)
+        self.assertIn("b.txt", self.read("diff-r1.patch"))
+
+    def test_a_persons_rename_limit_changes_nothing(self) -> None:
+        body = "".join(f"line {i} of a file\n" for i in range(20))
+
+        def first() -> None:
+            self.put(".env.prod", body + f"A={VALUE}\n")
+            for i in range(3):
+                self.put(f"f{i}.txt", f"{i}\n" * 30)
+
+        def second() -> None:
+            self.git("mv", ".env.prod", "settings.txt")
+            self.put("settings.txt", body + f"A={VALUE}\nB=2\n")
+            for i in range(3):
+                self.git("mv", f"f{i}.txt", f"g{i}.txt")
+                self.put(f"g{i}.txt", f"{i}\n" * 31)
+        self.git("config", "diff.renameLimit", "1")
+        self.addCleanup(self.git, "config", "--unset", "diff.renameLimit")
+        self.two_commits(first, second)
+        self.assertIn("settings.txt, renamed from .env.prod", self.seen)
+
     def test_no_findings_is_said(self) -> None:
         self.assertIn("left no findings", self.call("take", "1")[1]["stop"])
         (self.dir / "out-r1.txt").write_text("no object here\n", encoding="utf-8")

@@ -230,7 +230,7 @@ class Run:
         d = read_json(file) if file.exists() else {"head": head}
         if d["head"] != head:
             raise Stop(f"The secret checks ran on {d['head'][:7]}, not on {head[:7]}: run prepare.py `round` on this commit first.")
-        return {"local": {"reset": d.get("reset") or "", "paths": d.get("paths") or []}, "blocked": d.get("blocked") or [], "public": d.get("public") or [], "keys": d.get("keys") or {},
+        return {"local": {"reset": d.get("reset") or "", "paths": d.get("paths") or [], "kept": d.get("kept") or []}, "blocked": d.get("blocked") or [], "public": d.get("public") or [], "keys": d.get("keys") or {},
                 "left": d.get("left") or [], "change": d.get("change") or [], "accepted": {path: x for path, x in (s.get("accepted") or {}).items() if x["sha"] == head or path in (d.get("accepted") or [])}}
 
     def close_round(self) -> None:
@@ -678,6 +678,7 @@ def view(s: dict, push: str = "") -> dict:
         whole = [p["path"] for p in secret if not p.get("inside")]
         inside = list(dict.fromkeys(p["path"] + (f":{p['lines']}" if p["lines"] else "") for p in secret if p.get("inside")))
         v["secret"], v["keys"] = whole, inside
+        v["kept"] = [x for x in whole if x in s["local"].get("kept", [])]
         v["maybe_out"] = any(p.get("public") for p in secret)
         v["clear"] = bool(inside or set(whole) - set(s["secret_files"]))
         v["local"] = s["local"] if inside or set(whole) & set(s["local"]["paths"]) else None
@@ -1319,6 +1320,8 @@ def end(run: Run, d: dict) -> dict:
 
 def same(run: Run, d: dict) -> dict:
     check("same", d, inputs.SAME)
+    if not d["url"].lower().startswith(f"https://github.com/{d['repo']}/".lower()):
+        raise Stop(f"url is not a link into {d['repo']}: give the link to the PR Critic comment on PR {d['other']} of this repository.")
     if d["score"] < d["gate"]:
         raise Stop(f"PR {d['other']} scored {d['score']}, below this run's gate of {d['gate']}.")
     old = run.load() if run.file.exists() else {"reused": True}

@@ -559,6 +559,19 @@ class TheEndings(Case):
         self.end(pushed=False, ci=None)
         self.assertNotIn("git reset", self.text)
 
+    def test_a_file_the_project_keeps_only_loses_its_key(self) -> None:
+        for paths, command in (([], "git add :/.npmrc\n   git rm --cached .env.local\n"),
+                               ([".npmrc"], "git reset --soft a1a1a1a1a1a1\n   git add :/.npmrc\n   git rm -f --cached --ignore-unmatch :/.env.local\n   git add :/.gitignore\n   git commit\n")):
+            with self.subTest(paths=paths):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.local(paths=paths, kept=[".npmrc"])
+                self.start(secret_files=[".npmrc", ".env.local"])
+                self.round(10)
+                self.end(pushed=False)
+                self.assertIn(command, self.text)
+                self.assertIn("**Take the key out of <code>.npmrc</code>**, and keep the file", self.text)
+                self.assertIn("Add <code>.env.local</code> to `.gitignore`", self.text)
+
     def test_a_key_a_push_would_still_send_is_never_fixed_on_top(self) -> None:
         for maybe, score in ((False, 5), (True, 7)):
             with self.subTest(maybe=maybe):
@@ -1233,6 +1246,8 @@ class AnotherRun(Case):
         for more, want in (({"head": "abc"}, "40-character"), ({"score": 11}, "score is"), ({"ci": None}, "ci is missing"), ({"files": "2"}, "files is")):
             self.assertIn(want, " ".join(self.refused("same", data | more)["errors"]))
         self.assertIn("below this run", self.refused("same", data | {"gate": 10})["stop"])
+        for other in ("other-org/other-app", "example-org/example-app-2"):
+            self.assertIn("not a link into", self.refused("same", data | {"url": f"https://github.com/{other}/pull/30#issuecomment-1"})["stop"])
         self.assertEqual(self.start(head=3)["run"], 1)
 
 
