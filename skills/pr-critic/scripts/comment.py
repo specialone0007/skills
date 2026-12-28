@@ -38,7 +38,7 @@ sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 import inputs  # noqa: E402
 import layout  # noqa: E402
 from inputs import Stop, at, check, check_findings, read_json, reported_by  # noqa: E402
-from layout import LEVELS, WITHHELD, commit, escape, every, listed, literal, mark, numbers, plain, rich, some  # noqa: E402
+from layout import LEVELS, WITHHELD, WORDS, capital, commit, escape, every, listed, mark, numbers, plain, rich, some  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -94,14 +94,15 @@ def leaks(text: str, shown: str) -> bool:
 
 # What can follow a text on the page, and what stands before a reason. The leak check reads the
 # finished line, where "an empty key:" and the tag after it look like a name and its value.
-AFTER = {"title": ("</td></tr>", "**&nbsp;&nbsp;"), "place": ("</td></tr>", "&nbsp;&nbsp;")}
+AFTER = {"title": ("</td></tr>", "</summary>"), "place": ("</td></tr>", "&nbsp;&nbsp;")}
+LEAD = ("why", "seen", "reason")  # these can stand after a colon
 
 
 def leaks_on_page(value: str, key: str) -> bool:
     if key == "diff":
         return any(leaks(line, escape(line)) for line in value.splitlines()) or leaks("", layout.diff_box(value))
-    lead = ": " if key == "why" else ""
-    return any(leaks(value, lead + draw(value) + after) for draw in (rich, escape, literal) for after in ("", *AFTER.get(key, ("</td></tr>",))))
+    lead = ": " if key in LEAD else ""
+    return any(leaks(value, lead + draw(value) + after) for draw in (rich, escape) for after in ("", *AFTER.get(key, ("</td></tr>", ".</p>"))))
 
 
 def scrub(value, held: list[str], where: str = "", key: str = ""):
@@ -154,7 +155,7 @@ def hold_back(s: dict, text: str) -> bool:
     count = 0
 
     def touched(value: str) -> bool:
-        for draw in (rich, escape, literal):
+        for draw in (rich, escape):
             drawn = draw(value)
             for line, first, last in hits:
                 spot = line.find(drawn)
@@ -409,10 +410,6 @@ def said(s: dict) -> str:
     return text if s["ending"] == "same" or not s.get("carried") else f"{text}; {ENDINGS['same'][2]}"
 
 
-def capital(text: str) -> str:
-    return text[:1].upper() + text[1:]
-
-
 # words that have a capital only because they start a sentence: a name, `CI` or `I` keeps its own
 OPENERS = frozenset("A All An Any Both Each Every For If In It Its Most No Nobody None Nothing On Once One Only Some That The Their There These They This Those When With Without".split())
 
@@ -480,14 +477,6 @@ def fixed_row(s: dict) -> str:
 def problems_row(s: dict) -> str:
     done = len(problems(s, "fixed"))
     return rich(s["last"]["summary"]) + (f", {plain(done, 'problem')} fixed" if done else "")
-
-
-def not_read_row(s: dict) -> str:
-    left = unread(s)
-    if left:
-        return mark("warn", some([f"<code>{escape(path)}</code>" for path in left], 3))
-    who = listed(list(dict.fromkeys(f"<code>{escape(s['accepted'][path]['by'])}</code>" for path in missed(s))))
-    return mark("skip", f"{plain(len(missed(s)), 'file')}, accepted by {who}")
 
 
 def passed_title(s: dict) -> str:
@@ -594,6 +583,9 @@ def next_step(s: dict, over_push: str) -> str:
         look = " and look at " + some([f"<code>{escape(f)}</code>" for f in unread(s)], 5) if unread(s) else ""
         return f"<b>Fix {numbers([p['n'] for p in todo])} yourself{look}, or run PR Critic again with <code>fix all</code></b>"
     if todo and ending in ("limit", "five", "stopped", "unticked", "unpicked"):
+        if author:
+            rest = f"other {WORDS[len(todo)] if len(todo) < len(WORDS) else len(todo)}"
+            return f"<b>Fix {numbers([p['n'] for p in author])} yourself, then run PR Critic again so the agent fixes the {rest}</b>"
         return f"<b>Run PR Critic again so the agent fixes {every(len(todo))}, or fix {'it' if len(todo) == 1 else 'them'} yourself first</b>"
     return f"<b>Fix {every(len(opened))}, then run PR Critic again</b>"
 
@@ -604,33 +596,42 @@ def answer_part(s: dict) -> tuple[str, str, list[str]]:
     passed = passes(s)
     fixed_now = any(p["done"]["run"] == s["run"] for p in problems(s, "fixed"))
     end = "Finish" if passed else "Stop here"
-    who = f"Only `{s['login']}` can answer here."
+    who = f"Only `{s['login']}` can answer."
     if s["putback"] > 1:
         return ("Waiting for You: Answer in the Agent's Session", "<b>Answer in the agent's session</b>",
                 ["This comment was edited twice outside its boxes, so it no longer takes answers. React 👎 to stop."])
     keep = "end the run at this score" if passed else "end the run"
-    keep += ", only fixes a critic checked are pushed" if fixed_now else "" if passed else " without fixing anything"
+    keep += " and push only the fixes that a critic checked" if fixed_now else "" if passed else " without fixing anything"
     boxes = [f"- [ ] **{end}:** {keep}"]
-    note = "The agent reads this while its session is open. React 👎 to stop at any time."
-    unproved = rejected(s)
+    unproved, rest = rejected(s), [p["n"] for p in problems(s, "open") if not pickable(p)]
+    hints = ["The agent reads your answer while its session is open. React 👎 to stop at any time."]
     if unproved:
-        note = f'The proof for {numbers(unproved)} did not hold: tell the agent in chat "fix {unproved[0]}", or give a better proof. {note}'
-    back = ([f"> An edit made here after round {s['k']} was put back. Only the boxes count as an answer, so tick them again."]
-            if s["putback"] else [])
+        hints.insert(0, f'The proof for {numbers(unproved)} did not hold: tell the agent in chat "fix {unproved[0]}", or give a better proof.')
+    if s["putback"]:
+        hints.insert(0, f"An edit made here after round {s['k']} was put back. Only the boxes count as an answer, so tick them again.")
+
+    def part(first: str) -> list[str]:
+        return [first, "\n".join(boxes), "\n".join(f"* {x}" for x in hints)]  # `*`, or GitHub joins them to the boxes
+
     if not can:
         if unproved:
-            return "Waiting for You: A Proof Did Not Hold", f"<b>Tell the agent in chat what to do with {numbers(unproved)}, or tick {end}</b>", [who, *boxes, *back, note]
+            return "Waiting for You: A Proof Did Not Hold", f"<b>Tell the agent in chat what to do with {numbers(unproved)}, or tick {end}</b>", part(who)
         left = [p["n"] for p in problems(s, "open") if p.get("author")]
         do = f"Fix {numbers(left)} yourself, then run PR Critic again. Tick {end} to close this run" if left else f"Tick {end} to close this run"
-        return "Waiting for You: Stop, or Fix by Hand", f"<b>{do}</b>", [who, *boxes, *back, note]
-    boxes.insert(0, "- [ ] **Go on:** fix the ticked problems, then have a fresh critic check them")
-    stays = "A problem without a tick stays open" + ("." if passed else ", and the score stays below the gate.")
-    skip = f'To drop a problem for good, tell the agent in chat, for example "skip {can[-1]}, we test this by hand".'
+        return "Waiting for You: Stop, or Fix by Hand", f"<b>{do}</b>", part(who)
+    boxes.insert(0, "- [ ] **Go on:** fix the ticked problems, then a fresh critic checks them")
+    skip = f'To skip a problem for good, tell the agent in chat, for example "skip {can[-1]}, we test this by hand".'
     if any(p["severity"] == "Critical" for p in problems(s, "open") if pickable(p)):
         skip += ' A Critical needs a proof that a critic can check, or the words "I accept the risk".'
+    hints[-1:-1] = ["What you untick stays open" + ("." if passed else ", so the score stays below the gate."),
+                    *([f"{capital(numbers(rest))} {'has' if len(rest) == 1 else 'have'} no box, because the agent cannot fix {'it' if len(rest) == 1 else 'them'}."] if rest else []), skip]
     title = "Finish or Fix More" if passed else "Choose What to Fix"
-    do = "Tick Finish to end here, or tick what to fix and then Go&nbsp;on" if passed else "Tick what the agent should fix, then tick Go&nbsp;on"
-    return f"Waiting for You: {title}", f"<b>{do}</b>", [f"{who} {stays}", "\n".join(boxes), *back, f"{skip} {note}"]
+    do = "Tick Finish to end here, or choose what the agent fixes and tick Go&nbsp;on" if passed else "Choose what the agent fixes, then tick Go&nbsp;on"
+    return f"Waiting for You: {title}", f"<b>{do}</b>", part(f"Untick what the agent should leave alone, then tick one of these. {who}")
+
+
+# why a problem below the run's level is still open
+LEFT_OPEN = {"important": "This run fixes only Critical and Important problems", "critical": "This run fixes only Critical problems"}
 
 
 def view(s: dict, push: str = "") -> dict:
@@ -646,9 +647,9 @@ def view(s: dict, push: str = "") -> dict:
         if p["kind"] == "steering":
             p["tag"], p["why"] = "For a person", "This text tries to give the critic orders, so a person should remove it"
         elif p.get("author"):
-            p["tag"], p["why"] = "For the author", p["author"]
-        elif p["severity"].lower() not in levels and phase != "stub":
-            p["tag"] = p["tag"] or "Outside the fix level"
+            p["tag"], p["why"], p["tried"] = "For the author", p["author"], p["author"] == THREE
+        elif p["severity"].lower() not in levels and phase != "stub" and not p["tag"]:
+            p["tag"], p["why"] = "Outside the fix level", LEFT_OPEN[s["fix"]]
     rest = "<b>Nothing for you to do yet.</b> "
     stop = ", or react 👎 to stop after that" if s["mode"] == "manual" else ""
     if phase == "stub":
@@ -676,31 +677,20 @@ def view(s: dict, push: str = "") -> dict:
         v["maybe_out"] = any(p.get("public") for p in secret)
         v["clear"] = bool(inside or set(whole) - set(s["secret_files"]))
         v["local"] = s["local"] if inside or set(whole) & set(s["local"]["paths"]) else None
-        v["rows"] = [(("File" if len(whole) == 1 else "Files"), some([f"<code>{escape(f)}</code>" for f in whole], 5))] if whole else []
+        v["rows"] = [("Next Step", do)]
+        v["rows"] += [(("File" if len(whole) == 1 else "Files"), some([f"<code>{escape(f)}</code>" for f in whole], 5))] if whole else []
         v["rows"] += [(("Key" if len(inside) == 1 else "Keys"), some([f"<code>{escape(f)}</code>" for f in inside], 5))] if inside else []
         v["rows"] += [("Risk", f"Files like this often hold keys or passwords, so the critic did not open {'it' if len(whole) == 1 else 'them'}" if whole else
                        "A push sends every commit, so a fix in a new commit would still publish it"),
-                      ("Review", f"Nothing was {'' if problems(s, 'fixed') else 'fixed or '}pushed, and " + ("a secret file keeps the score at 5 or below" if whole else "the score stays below the passing one")), ("Next Step", do)]
+                      ("Review", f"Nothing was {'' if problems(s, 'fixed') else 'fixed or '}pushed, and " + ("a secret file keeps the score at 5 or below" if whole else "the score stays below the passing one"))]
         return v
-    rows = [(what, rich(s["last"]["about"]))] if s.get("last") else []
-    if phase == "stub" and s["rounds"]:
-        rows.append(("Reviewed", commit(s, s["rounds"][-1]["sha"]) + ", in the last run"))
-    if phase in ("stub", "checking"):
-        now = {"fixes": f", fixes for {numbers(s['targets'])}" if s["targets"] else "",
-               "again": ", without the skipped problems"}.get(s.get("checking") or "", "")
-        if phase == "checking" and s["checking"] == "dispute":
-            now = f", and the agent's evidence on {numbers([p['n'] for p in s['problems'] if p.get('claim') == 'disputed'])}"
-        if phase == "checking":
-            rows.append(("Reviewed", reviewed(s, False)))
-        rows.append(("Reading Now", commit(s, s["head"]) + now))
-    else:
-        rows.append(("Reviewed", reviewed(s, over)))
+    rows = [("Next Step", do)]
     if problems(s, "open") and s.get("last"):
         rows.append(("Problems", problems_row(s)))
     elif problems(s, "fixed"):
         rows.append(("Fixed", fixed_row(s)))
-    if missed(s) and phase not in ("stub", "checking"):
-        rows.append(("Not Read", not_read_row(s)))
+    if unread(s) and phase not in ("stub", "checking"):
+        rows.append(("Not Read", mark("warn", some([f"<code>{escape(path)}</code>" for path in unread(s)], 3))))
     if phase != "stub":
         rows.append(("Tests", tests_row(s, over)))
     if s["place"] == "pr" and (phase != "stub" or s.get("ci_failed")):
@@ -710,9 +700,21 @@ def view(s: dict, push: str = "") -> dict:
     look = (s.get("last") or {}).get("look_here")
     if over and look:
         rows.append(("Look Here", f"{rich(look['what'])}, because {rich(carried_on(look['why'].strip()))}"))
-    v["rows"] = rows + [("Next Step", do)]
+    if s.get("last"):
+        rows.append((what, rich(s["last"]["about"])))
+    if phase == "stub" and s["rounds"]:
+        rows.append(("Reviewed", commit(s, s["rounds"][-1]["sha"]) + ", in the last run"))
+    elif phase != "stub":
+        rows.append(("Reviewed", reviewed(s, over)))
+    if phase in ("stub", "checking"):
+        now = {"fixes": f", fixes for {numbers(s['targets'])}" if s["targets"] else "",
+               "again": ", without the skipped problems"}.get(s.get("checking") or "", "")
+        if phase == "checking" and s["checking"] == "dispute":
+            now = f", and the agent's evidence on {numbers([p['n'] for p in s['problems'] if p.get('claim') == 'disputed'])}"
+        rows.append(("Reading Now", commit(s, s["head"]) + now))
+    v["rows"] = rows
     if over:
-        v["pushed"] = "Once, at the end" if s["pushed"] else "Nothing" if s["mode"] != "review only" else ""
+        v["pushed"] = "The fixes were pushed once, at the end." if s["pushed"] else "Nothing was pushed." if s["mode"] != "review only" else ""
     return v
 
 
@@ -1062,7 +1064,7 @@ def take_round(run: Run, d: dict) -> dict:
         by_n = {p["n"]: p["state"] for p in s["problems"]}
         was = [n for n in was if by_n[n] in ("open", "fixed")]
         done = sum(by_n[n] == "fixed" for n in was)
-        r |= {"sign": "ok" if done == len(was) else "warn", "outcome": fix_words(done, len(was)) if was else "Dropped"}
+        r |= {"sign": "ok" if done == len(was) else "warn", "outcome": fix_words(done, len(was)) if was else "False alarm"}
     opened = problems(s, "open")
     s["rounds"].append({"run": s["run"], "k": k, "sha": head, "score": score, "given": d["score"], "gate": s["gate"], "open": [p["n"] for p in opened],
                         "found": {v: sum(p["severity"].lower() == v for p in opened) for v in LEVELS}, "sign": "run", "outcome": "", "via": via, "tests": s["tests"], "base": s["base"]})
@@ -1151,7 +1153,7 @@ BOX = re.compile(r"^- \[([ xX])\] ", re.M)
 def ticks(run: Run, _d: dict) -> dict:
     """What the person ticked, from wait-body.lf (posted) and live-body.lf (on GitHub now)."""
     posted, live = ((run.dir / f"{n}-body.lf").read_text(encoding="utf-8").replace("\r", "").rstrip("\n") for n in ("wait", "live"))
-    picked = [int(n) for n in re.findall(r"^- \[[xX]\] .*?\*\*(\d+)\. ", live, re.M)]
+    picked = [int(n) for n in re.findall(r"^- \[[xX]\] <!--(\d+)-->", live, re.M)]
     words = [w.lower().split()[0] for w in re.findall(r"^- \[[xX]\] \*\*(Go on|Stop here|Finish):\*\*", live, re.M)]
     word = next((w for w in ("stop", "finish", "go") if w in words), "")
     other = BOX.sub("- [ ] ", posted) != BOX.sub("- [ ] ", live)
@@ -1327,9 +1329,9 @@ def same(run: Run, d: dict) -> dict:
     do = ("<b>Look at the failed check.</b> PR Critic reports CI and never fixes it" if bad
           else "<b>Solve the conflict with the base branch, then run PR Critic again.</b> It never merges a branch into another" if conflict
           else "<b>Run the missing CI check again, then merge</b>" if ci.get("not_started") else "<b>Merge after a human review</b>")
-    rows = [("This PR", f"The same change as PR {d['other']}, so no critic ran here"), ("Reviewed", f"{commit(s, d['head'])}, the latest commit"),
-            ("Result From", f'<a href="{escape(d["url"])}">PR {d["other"]}\'s PR Critic comment</a> on {commit(s, d["other_head"])}'),
-            ("CI", ci_row(s, True)), *([("Conflict", mark("fail", "This PR cannot be merged into its base branch yet"))] if conflict else []), ("Next Step", do)]
+    rows = [("Next Step", do), ("CI", ci_row(s, True)), *([("Conflict", mark("fail", "This PR cannot be merged into its base branch yet"))] if conflict else []),
+            ("Result From", f'<a href="{escape(d["url"])}">The PR Critic comment on PR {d["other"]}</a>, commit {commit(s, d["other_head"])}'),
+            ("This PR", f"The same change as PR {d['other']}, so no critic ran here"), ("Reviewed", f"{commit(s, d['head'])}, the latest commit")]
     body = layout.same_page(s, d, rows, title, "fail" if bad or conflict else "pass", result_line(d["score"], d["gate"], d["head"], d["model"]))
     run.write("mask.ere", "\n".join(MASK_TEXT) + "\n")
     out = {"ok": True, "title": title, "post": run.body("block-last.md", body)}
