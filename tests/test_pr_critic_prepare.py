@@ -501,6 +501,21 @@ class ARound(Repo):
         self.assertEqual(out["secret_files"], [])
         self.assertNotIn("app/config.json, renamed", self.seen)
 
+    def test_a_later_edit_of_a_secret_file_the_change_added_is_no_excuse(self) -> None:
+        self.git("checkout", "-qfB", "two", "main")
+        self.addCleanup(lambda: (self.git("checkout", "-qf", "feat/upload-retry"), self.git("branch", "-qD", "two")))
+        base = self.git("rev-parse", "HEAD")
+        self.put(".env.prod", "A=\n")
+        self.commit()
+        pushed = self.git("rev-parse", "HEAD")
+        self.put(".env.prod", f"A={VALUE}\n")
+        self.commit()
+        self.git("rm", "-q", ".env.prod")
+        self.put("z.txt", "z\n")
+        self.commit()
+        self.begin(branch="two", base_tip=base, pr_head=pushed)
+        self.assertEqual(self.ok("round", "1")["secret_files"], [".env.prod"])
+
     def test_a_secret_file_the_base_deleted_is_no_excuse(self) -> None:
         key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n"
 
@@ -550,7 +565,16 @@ class ARound(Repo):
         def wrapped(name: str, width: int, token: str = "d" * 20) -> str:
             text = base64.b64encode(pem(name).encode()).decode()
             return "key: |\n" + "".join(f"  {text[i:i + width]}\n" for i in range(0, len(text), width)) + f"token: {token}\n"
-        files = {"swapped.pem": (pem("Ab1"), pem("Cd2")), "second.pem": (pem("Ab1"), pem("Ab1") + pem("Cd2")), "moved.pem": (pem("Ab1") + pem("Cd2"), pem("Cd2") + pem("Ab1")),
+
+        def line(key: str, behind: str, encoded: bool = False) -> str:
+            return json.dumps({"private_key": base64.b64encode(key.encode()).decode() if encoded else key, "id": behind * 24}) + "\n"
+
+        def both(key: str, other: str, encoded: bool = False) -> str:
+            return "A=" + line(key, "x", encoded).strip() + " B=" + line(other, "y", encoded)
+        files = {"behind.env": (line(pem("Ab1"), "x"), line(pem("Ab1"), "y")), "behind64.env": (line(pem("Ab1"), "x", True), line(pem("Ab1"), "y", True)),
+                 "comment.env": (f"K={json.dumps(pem('Ab1'))}\n", f"K={json.dumps(pem('Ab1'))} # {'word' * 6}\n"),
+                 "two.env": (both(pem("Ab1"), pem("Cd2")), both(pem("Ab1"), pem("Ef3"))), "two64.env": (both(pem("Ab1"), pem("Cd2"), True), both(pem("Ab1"), pem("Ef3"), True)),
+                 "swapped.pem": (pem("Ab1"), pem("Cd2")), "second.pem": (pem("Ab1"), pem("Ab1") + pem("Cd2")), "moved.pem": (pem("Ab1") + pem("Cd2"), pem("Cd2") + pem("Ab1")),
                  "beside.pem": (pem("Ab1"), "# a comment\n" + pem("Ab1") + "Subject: " + "x" * 30 + "\n"),
                  "service-account.json": (json.dumps({"private_key": pem("Ab1"), "id": "a" * 20}, indent=1), json.dumps({"private_key": pem("Ab1"), "id": "b" * 20}, indent=1)),
                  "long.env": tuple(f'githubAppPrivateKeyOfTheBot="{pem(x)}"\n' for x in ("Ab1", "Cd2")),
@@ -559,7 +583,7 @@ class ARound(Repo):
                  "broken.pem": (pem("Ab1" * 9), pem("Ab1" * 9).replace("b1A", "b1A\n", 1)),
                  "service-account-2.json": (json.dumps({"private_key": pem("Ab1")}), json.dumps({"private_key": pem("Cd2")}))}
         out = self.two_commits(lambda: [self.put(k, v[0]) for k, v in files.items()], lambda: [self.put(k, v[1]) for k, v in files.items()])
-        self.assertEqual(sorted(out["secret_files"]), ["long.env", "second.pem", "secrets.yaml", "service-account-2.json", "swapped.pem"])
+        self.assertEqual(sorted(out["secret_files"]), ["long.env", "second.pem", "secrets.yaml", "service-account-2.json", "swapped.pem", "two.env", "two64.env"])
 
     def test_a_rename_inside_a_merge_is_seen(self) -> None:
         def second() -> None:

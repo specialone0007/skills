@@ -95,32 +95,49 @@ def holds_key(root: Path, p: Patterns, sha: str, path: str) -> bool:
 
 
 KEY_TEXT = re.compile(r"[A-Za-z0-9+/]{16,}")
+BASE64 = re.compile(r"(?:[A-Za-z0-9+/]|\\+[rn])+=*")
 ONLY_BASE64 = re.compile(r"""[\s"'\\,+]*[A-Za-z0-9+/]+=*[\s"'\\,]*""")
+
+
+def key_parts(p: Patterns, lines: list[str]):
+    """The text of every private key, piece by piece, and nothing that stands before or behind it on its lines."""
+    inside = ""
+    for line in lines:
+        at = 0
+        if inside == "base64" and ONLY_BASE64.fullmatch(line):
+            yield line
+            continue
+        while True:
+            if inside != "until END":
+                m = p.key.search(line, at)
+                if not m:
+                    inside = ""
+                    break
+                at = m.start()
+                if line.startswith("LS0t", at):  # a whole key as base64, on one line or wrapped over the next ones
+                    end = BASE64.match(line, at).end()
+                    yield line[at:end]
+                    inside, at = "base64", end
+                    if not line[end:].strip("\"'\\, \t"):
+                        break
+                    continue
+            end = line.find("-----END", at)
+            yield line[at:] if end < 0 else line[at:end]
+            inside, at = ("until END", 0) if end < 0 else ("", end + 1)
+            if end < 0:
+                break
 
 
 def new_key(root: Path, p: Patterns, base: str, kept: list[str], head: str, path: str) -> bool:
     """Whether a file holds a private key that none of its versions on the base holds. An edit beside a key is none, nor is
     the same key with its lines broken elsewhere."""
-    def plain(line: str) -> str:
-        return re.sub(r"\\+[rn]", " ", line)
-
     if not holds_key(root, p, head, path):
         return False
     old = [line for x in kept for line in text_at(root, base, x)]
     if not any(map(p.key.search, old)):
         return True
-    known, inside = re.sub(r"""[\s"'\\,]""", "", "".join(map(plain, old))), ""
-    for line in text_at(root, head, path):
-        if starts := p.key.search(line):
-            line = line[starts.start():]  # what stands before it, such as a long name, is no part of the key
-            inside = "base64" if line.startswith("LS0t") else "until END"
-        elif inside == "base64" and not ONLY_BASE64.fullmatch(line):
-            inside = ""
-        if inside and any(x not in known for x in KEY_TEXT.findall(plain(line))):
-            return True
-        if "-----END" in line:
-            inside = ""
-    return False
+    known = re.sub(r"""\\+[rn]|[\s"'\\,]""", "", "".join(old))
+    return any(x not in known for part in key_parts(p, text_at(root, head, path)) for x in KEY_TEXT.findall(re.sub(r"\\+[rn]", " ", part)))
 
 
 def names(root: Path, base: str, head: str) -> list[str]:
