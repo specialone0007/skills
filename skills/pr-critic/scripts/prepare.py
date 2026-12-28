@@ -94,23 +94,32 @@ def holds_key(root: Path, p: Patterns, sha: str, path: str) -> bool:
     return any(p.key.search(line) for line in text_at(root, sha, path))
 
 
-KEY_TEXT = re.compile(r"[A-Za-z0-9+/=]{16,}")
+KEY_TEXT = re.compile(r"[A-Za-z0-9+/]{16,}")
+ONLY_BASE64 = re.compile(r"""[\s"'\\,+]*[A-Za-z0-9+/]+=*[\s"'\\,]*""")
 
 
 def new_key(root: Path, p: Patterns, base: str, kept: list[str], head: str, path: str) -> bool:
-    """Whether a file holds a private key that none of its versions on the base holds. An edit beside a key is none."""
+    """Whether a file holds a private key that none of its versions on the base holds. An edit beside a key is none, nor is
+    the same key with its lines broken elsewhere."""
+    def plain(line: str) -> str:
+        return re.sub(r"\\+[rn]", " ", line)
+
     if not holds_key(root, p, head, path):
         return False
     old = [line for x in kept for line in text_at(root, base, x)]
     if not any(map(p.key.search, old)):
         return True
-    known, inside = {x for line in old for x in KEY_TEXT.findall(line)}, False
+    known, inside = re.sub(r"""[\s"'\\,]""", "", "".join(map(plain, old))), ""
     for line in text_at(root, head, path):
-        starts, here = bool(p.key.search(line)), KEY_TEXT.findall(line)
-        if (starts or inside) and set(here) - known:
+        if starts := p.key.search(line):
+            line = line[starts.start():]  # what stands before it, such as a long name, is no part of the key
+            inside = "base64" if line.startswith("LS0t") else "until END"
+        elif inside == "base64" and not ONLY_BASE64.fullmatch(line):
+            inside = ""
+        if inside and any(x not in known for x in KEY_TEXT.findall(plain(line))):
             return True
-        # a key on one line, as in JSON, ends there; any other goes on to its END line
-        inside = (starts and not here or inside and not starts) and "-----END" not in line
+        if "-----END" in line:
+            inside = ""
     return False
 
 
@@ -132,7 +141,7 @@ def renamed(root: Path, p: Patterns, base: str, head: str) -> dict[str, list[str
     that list: {path: the names on the list}. Git's renames show it, and so does content that is the same to the byte, as when
     a new `.env` takes the place of the one that moved. Every commit is read, merges too, because a file that the change adds
     and then renames is only a new file between the base and the head."""
-    diffs = []  # (the commit, how many parents it has, [(the names before and now, the id of the content now)])
+    diffs = []  # (the commit, how many parents it has, [(the names before and now, the id of the content now, its status)])
     for args in (["diff", base, head], ["log", "-m", "--format=%x01%H %P", head, "--not", base]):
         diffs.append(("", 1, []))
         raw = git(root, args[0], "--no-ext-diff", *RENAMES, "--raw", "--no-abbrev", "-z", *args[1:]).decode("utf-8", "replace")
@@ -145,15 +154,20 @@ def renamed(root: Path, p: Patterns, base: str, head: str) -> dict[str, list[str
                 _, mode, _, blob, status = x.split(" ")
                 both_ = [next(parts) for _ in range(2 if status[0] in "RC" else 1)]
                 if mode not in ("000000", "160000"):
-                    diffs[-1][2].append((both_, blob))
+                    diffs[-1][2].append((both_, blob, status[0]))
     # what a merge took over as it was on one side is not the change's own: that side's commits show it, or the base has it
-    times: dict[tuple[str, str], int] = {}
+    seen: dict[tuple[str, str], str] = {}
     for sha, _, found_ in diffs:
-        for x, _ in found_:
-            times[sha, x[-1]] = times.get((sha, x[-1]), 0) + 1
+        for x, _, status in found_:
+            seen[sha, x[-1]] = seen.get((sha, x[-1]), "") + status
     tree = [x.partition("\t") for x in git(root, "ls-tree", "-r", "-z", base).decode("utf-8", "replace").split("\0") if x]
     same = {(path, x.split(" ")[2]) for x, _, path in tree}
-    entries = [(x, blob) for sha, parents, found_ in diffs for x, blob in found_ if (not sha or times[sha, x[-1]] >= parents) and (x[-1], blob) not in same]
+    entries = []
+    for sha, parents, found_ in diffs:
+        for x, blob, _ in found_:
+            if (not sha or len(seen[sha, x[-1]]) >= parents) and (x[-1], blob) not in same:
+                # a side that has the file under this name already did not get it by this merge
+                entries.append((x[-1:] if sha and set(seen[sha, x[-1]]) & set("MT") else x, blob))
     on_list: dict[str, set[str]] = {}
     for path, blob in [(path, x.split(" ")[2]) for x, _, path in tree] + [(x[-1], blob) for x, blob in entries]:
         if p.listed(path) or p.maybe.search(path):
@@ -177,7 +191,7 @@ def renamed(root: Path, p: Patterns, base: str, head: str) -> dict[str, list[str
         # a name that is itself decided by content is Critical with any key, so another such file never excuses it
         old = sorted((x for x in names_ - {path} if p.listed(x) or p.maybe.search(x) and not p.maybe.search(path)), key=lambda x: (not p.listed(x), x))
         if old:
-            found[path] = old
+            found[path] = old + [path] * (path in names_)  # it had this name before the one on the list: the base may have it
     return found
 
 
@@ -292,6 +306,15 @@ def check_1(root: Path, p: Patterns, base: str, head: str, paths: list[str], was
                 critical.append(path)
                 rows.append(f"{path}, {note}" + ("private key material" if kept or not named else "Critical"))
     return critical, tracked, rows
+
+
+def commit_by_commit(root: Path, p: Patterns, base: str, head: str, commits: dict[str, list[str]], was: dict[str, list[str]]) -> dict[str, list[tuple]]:
+    """Check 1 on every version of these files, one result for each of their commits."""
+    raw = git(root, "log", "-m", "--no-renames", "--name-only", "--diff-filter=A", "--format=", "-z", head, "--not", base)
+    added_ = {x.lstrip("\n") for x in raw.decode("utf-8", "replace").split("\0")}
+    # a file that the change only edits, though the base has none: the base moved or deleted it since, and had it before
+    older = {x for x in commits if x not in added_ and x not in was and (p.secret.search(x) or p.maybe.search(x)) and not on(root, base, x)}
+    return {path: [check_1(root, p, f"{sha}^" if path in older else base, sha, [path], was) for sha in shas] for path, shas in commits.items()}
 
 
 RANDOM = re.compile(r"(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z0-9]{16,}")
@@ -507,8 +530,7 @@ def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: lis
     sent = Sent(root, base, head, there)
     commits = sent.commits
     files, hidden = [], []  # hidden: a secret file under another name
-    for path, shas in commits.items():
-        hits = [check_1(root, p, base, sha, [path], was) for sha in shas]
+    for path, hits in commit_by_commit(root, p, base, head, commits, was).items():
         files += [path] * any(x[0] for x in hits)
         hidden += [path] * (path in was and any(x[0] or x[1] for x in hits))
     named = {x["n"]: sent.state(x) for x in state.get("problems", []) if x["state"] == "open" and x["kind"] == "secret" and not p.secret.search(x["path"] or "")}
@@ -747,7 +769,7 @@ def will_be_linked(root: Path, d: dict, base: str, head: str, there: list[str]) 
         return False
     p, commits = Patterns(), unpushed(root, head, there)
     was = renamed(root, p, base, head)
-    return not check_1(root, p, base, head, names(root, base, head), was)[0] and not any(check_1(root, p, base, sha, [x], was)[0] for x, shas in commits.items() for sha in shas)
+    return not check_1(root, p, base, head, names(root, base, head), was)[0] and not any(x[0] for hits in commit_by_commit(root, p, base, head, commits, was).values() for x in hits)
 
 
 def issue(folder: Path, args: list[str]) -> dict:

@@ -61,7 +61,7 @@ git -c core.quotePath=false diff --name-only --diff-filter=d -z <base> <head> | 
    done
 ```
 
-A path it prints is Critical, also when the base has that file, unless its version on the base holds a key too: then it is tracked, and check 2 reads it. One of these files that neither command prints holds no private key: not a secret, and no block on the push. It goes back into the cached diff, and the critic reads it like any other file: `scripts/prepare.py` adds it there, unless its version on the base holds a key, which gets a row that says so. Deletions are dropped: there is nothing at the head to read, and a removed key is not one being added. The script gives each of these files that the change deletes a row that says so.
+A path it prints is Critical, also when the base has that file, unless its version on the base holds the same key: then it is tracked, and check 2 reads it. One of these files that neither command prints holds no private key: not a secret, and no block on the push. It goes back into the cached diff, and the critic reads it like any other file: `scripts/prepare.py` adds it there, unless its version on the base holds a key, which gets a row that says so. Deletions are dropped: there is nothing at the head to read, and a removed key is not one being added. The script gives each of these files that the change deletes a row that says so.
 
 The exclusion list below is a pathspec and cannot look inside a file, so it keeps every one of them out first — which is why this check has to run here, on the fixer's side.
 

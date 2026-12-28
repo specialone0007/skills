@@ -480,6 +480,59 @@ class ARound(Repo):
         self.assertEqual(self.two_commits(first, second)["secret_files"], [])
         self.assertNotIn("app/config.json, renamed", self.seen)
 
+    def test_a_merge_that_joins_both_sides_of_a_file_the_base_renamed(self) -> None:
+        def first() -> None:
+            self.put("secrets.json", "a setting\n" * 9 + "last\n")
+            self.commit()
+            (self.root / "app").mkdir(exist_ok=True)
+            self.git("mv", "secrets.json", "app/config.json")
+            self.put("app/config.json", "first on the base\n" + "a setting\n" * 9 + "last\n")
+
+        def second() -> None:
+            self.git("checkout", "-qb", "side", "two~1")
+            self.addCleanup(lambda: self.git("branch", "-qD", "side"))
+            self.put("secrets.json", "a setting\n" * 9 + "last\nmine\n")
+            self.commit()
+            self.git("merge", "-q", "--no-ff", "--no-edit", "two")
+            self.assertIn("mine", (self.root / "app/config.json").read_text(encoding="utf-8"))
+            self.git("checkout", "-qB", "two")
+            self.put("z.txt", "z\n")
+        out = self.two_commits(first, second)
+        self.assertEqual(out["secret_files"], [])
+        self.assertNotIn("app/config.json, renamed", self.seen)
+
+    def test_a_secret_file_the_base_deleted_is_no_excuse(self) -> None:
+        key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n"
+
+        def first() -> None:
+            for name in (".env.prod", ".npmrc"):
+                self.put(name, "A=1\n")
+            self.commit()
+            self.git("rm", "-q", ".env.prod", ".npmrc")
+            self.put("x.txt", "x\n")
+
+        def second() -> None:
+            self.git("checkout", "-qb", "side", "two~1")
+            self.addCleanup(lambda: self.git("branch", "-qD", "side"))
+            self.put(".npmrc", "A=1\n" + key)
+            self.commit()
+            self.git("rm", "-q", ".npmrc")
+            self.commit()
+            self.git("merge", "-q", "--no-ff", "--no-edit", "two")
+            self.git("checkout", "-qB", "two")
+            self.put(".env.prod", "A=2\n")
+        self.assertEqual(sorted(self.two_commits(first, second)["secret_files"]), [".env.prod", ".npmrc"])
+
+    def test_a_base_file_edited_under_a_secret_name_is_the_bases(self) -> None:
+        def second() -> None:
+            self.git("mv", "app.json", "settings.env")
+            self.put("settings.env", "a setting\n" * 9 + "more\n")
+            self.commit()
+            self.git("mv", "settings.env", "app.json")
+        out = self.two_commits(lambda: self.put("app.json", "a setting\n" * 9), second)
+        self.assertNotIn("app.json", out["secret_files"])
+        self.assertIn("app.json, renamed from settings.env, already tracked on the base branch", self.seen)
+
     def test_a_file_that_was_a_secret_name_for_a_while_is_the_bases(self) -> None:
         def second() -> None:
             self.git("mv", "app.json", "secrets.json")
@@ -493,12 +546,20 @@ class ARound(Repo):
     def test_a_new_key_in_place_of_another_one_is_critical(self) -> None:
         def pem(name: str) -> str:
             return "-----BEGIN PRIVATE KEY-----\n" + (name * 40)[:40] + "\n-----END PRIVATE KEY-----\n"
+
+        def wrapped(name: str, width: int, token: str = "d" * 20) -> str:
+            text = base64.b64encode(pem(name).encode()).decode()
+            return "key: |\n" + "".join(f"  {text[i:i + width]}\n" for i in range(0, len(text), width)) + f"token: {token}\n"
         files = {"swapped.pem": (pem("Ab1"), pem("Cd2")), "second.pem": (pem("Ab1"), pem("Ab1") + pem("Cd2")), "moved.pem": (pem("Ab1") + pem("Cd2"), pem("Cd2") + pem("Ab1")),
                  "beside.pem": (pem("Ab1"), "# a comment\n" + pem("Ab1") + "Subject: " + "x" * 30 + "\n"),
                  "service-account.json": (json.dumps({"private_key": pem("Ab1"), "id": "a" * 20}, indent=1), json.dumps({"private_key": pem("Ab1"), "id": "b" * 20}, indent=1)),
+                 "long.env": tuple(f'githubAppPrivateKeyOfTheBot="{pem(x)}"\n' for x in ("Ab1", "Cd2")),
+                 "same.env": tuple(f'{x}="{pem("Ab1")}"\n' for x in ("githubAppPrivateKeyOfTheBot", "anotherNameForThatPrivateKey")),
+                 "secrets.yaml": (wrapped("Ab1", 64), wrapped("Cd2", 64)), "secrets.yml": (wrapped("Ab1", 64), wrapped("Ab1", 76, "c" * 20)),
+                 "broken.pem": (pem("Ab1" * 9), pem("Ab1" * 9).replace("b1A", "b1A\n", 1)),
                  "service-account-2.json": (json.dumps({"private_key": pem("Ab1")}), json.dumps({"private_key": pem("Cd2")}))}
         out = self.two_commits(lambda: [self.put(k, v[0]) for k, v in files.items()], lambda: [self.put(k, v[1]) for k, v in files.items()])
-        self.assertEqual(sorted(out["secret_files"]), ["second.pem", "service-account-2.json", "swapped.pem"])
+        self.assertEqual(sorted(out["secret_files"]), ["long.env", "second.pem", "secrets.yaml", "service-account-2.json", "swapped.pem"])
 
     def test_a_rename_inside_a_merge_is_seen(self) -> None:
         def second() -> None:
