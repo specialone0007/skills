@@ -7,6 +7,7 @@ on the way must pass the mask grep, carry both markers and stay below GitHub's l
 
 from __future__ import annotations
 
+import html
 import io
 import json
 import re
@@ -130,7 +131,13 @@ class Case(unittest.TestCase):
         return self.go("end", {"pushed": True, "ci": {"passed": 4, "failed": 0, "not_started": 0}} | more)
 
     def title(self) -> str:
-        return re.search(r"^## PR Critic · (.*)$", self.text, re.M)[1]
+        return re.search(r"^## PR Critic - (.*)$", self.text, re.M)[1]
+
+    def assert_only_in_html(self, signs: str) -> None:
+        """GitHub reads no Markdown in a line that starts with a tag of a table, so such signs stay as they are there."""
+        lines = [line for line in self.text.splitlines() if signs in line]
+        self.assertTrue(lines)
+        self.assertEqual([line[:40] for line in lines if not line.startswith(("<table>", "</td>"))], [])
 
     def problem(self, n: int) -> dict:
         return next(p for p in json.loads((self.dir / "state.json").read_text(encoding="utf-8"))["problems"] if p["n"] == n)
@@ -140,8 +147,8 @@ class ThePictures(unittest.TestCase):
     def test_every_picture_the_comment_can_show_has_a_file_and_no_file_is_left_over(self) -> None:
         shown = [layout.dot(level) for level in ("critical", "important", "minor", "note")] + [layout.icon(kind) for kind in layout.ALT]
         shown += [layout.ring(score, kind) for score in range(1, 11) for kind in layout.RING] + [layout.ring(None, "run")]
-        shown += [layout.small_ring(score, passed) for score in range(1, 11) for passed in (False, True)]
-        self.assertEqual(pictures("".join(shown)), {x.name for x in PICTURES.iterdir()})
+        # comments written before version 0.5.0 load the small rings from `main`, so their files stay
+        self.assertEqual(pictures("".join(shown)), {x.name for x in PICTURES.iterdir() if not x.name.startswith("mini-")})
 
 
 class TheOrdinaryRun(Case):
@@ -306,6 +313,76 @@ class TheOrdinaryRun(Case):
         self.go("end", over)
 
 
+class TheLayout(Case):
+    def labels(self) -> list[str]:
+        """The rows of the top box."""
+        return re.findall(r"<td nowrap><b>(.*?)</b></td>", self.text.split("\n\n")[1])
+
+    def test_the_next_step_comes_first_and_the_commit_last(self) -> None:
+        self.start()
+        self.assertEqual(self.labels(), ["Next Step", "Reading Now"])
+        self.round(7, [bug()])
+        self.assertEqual(self.labels(), ["Next Step", "Problems", "Tests", "CI", "This PR", "Reviewed"])
+        self.fix(1)
+        self.assertEqual(self.labels(), ["Next Step", "Problems", "Tests", "CI", "This PR", "Reviewed", "Reading Now"])
+        self.round(10, checked=[fixed(1)], look_here={"what": "One run", "why": "nobody did it", "do": "Run it once"})
+        self.end(conflict=True)
+        self.assertEqual(self.labels(), ["Next Step", "Fixed", "Tests", "CI", "Conflict", "Look Here", "This PR", "Reviewed"])
+
+    def test_problems_stand_by_level_and_nothing_is_open_from_the_start(self) -> None:
+        self.start(cap=1)
+        self.round(5, [missing_test(), bug(), bug("Every file is lost", "Critical")])
+        self.end()
+        self.assertEqual(re.findall(r"<summary>(\d+)\. ", self.text), ["3", "2", "1"])
+        self.assertNotRegex(self.text, r"<details[^>]*\bopen\b")
+
+    def test_a_problem_says_what_happens_why_and_what_to_do(self) -> None:
+        self.start(cap=1)
+        self.round(7, [bug(diff="--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-  start()\n+  " + "await stop(timer, " * 5 + ")"), missing_test()])
+        self.end()
+        self.assertIn("<p><b>What Happens</b><br>A person presses Cancel. The file reaches the server.</p><p><b>Why</b><br>The timer is not cleared.</p>"
+                      "<p><b>Fix</b><br>Clear the timer.</p><pre", self.text)
+        self.assertIn("<p><b>Not Tested</b><br>The third retry. A later change could retry forever.</p><p><b>Test to Add</b><br>A server that always fails.</p>", self.text)
+        code = re.search(r'<pre lang="diff">(.*?)</pre>', self.text)[1].split("&#xA;")
+        self.assertEqual(code[0], "-  start()")  # the file names are in the table already
+        self.assertEqual([len(line) for line in code if len(line) > layout.CODE_WIDTH + 5], [])
+
+    def test_a_file_shows_its_own_name_and_the_path_in_its_title(self) -> None:
+        for path, shown in (("src/upload/queue.ts", "queue.ts"), ("app/orders/[id]/page.tsx", "[id]/page.tsx"), ("index.ts", "index.ts"),
+                            ("a/a_very_long_name_for_one_small_file.py", "a_very_long_na…small_file.py"), ("a_very_long_name_for_one_small_file", "a_very_long_na…ne_small_file")):
+            with self.subTest(path=path):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.start()
+                self.assertEqual(self.round(7, [bug(path=path, lines="7")])["withheld"], 0)
+                self.assertIn(f'<a title="File {path}" href=', self.text)
+                self.assertIn(f">{shown}:7</a>", self.text)
+
+    def test_a_path_with_a_number_sign_still_gets_its_comment(self) -> None:
+        self.start()
+        self.round(7, [bug(path="src/C#8/a#1.cs", lines="7")], notes=[{"title": "Old names", "path": "src/C#8/b.cs", "lines": "3", "rows": {"Impact": "None"}, "before": True}])
+        self.assertIn('title="File src/C&#x23;8/a&#x23;1.cs"', self.text)
+        self.fix(1)
+        self.round(10, checked=[fixed(1) | {"seen": "src/C#8/a#1.cs:9"}])
+        self.end()
+        self.assertEqual(self.title(), "Passed: 1 Problem Fixed")
+
+    def test_a_suggested_change_loses_only_its_file_headers(self) -> None:
+        def shown(text: str) -> list[str]:
+            return html.unescape(layout.diff_box(text).split(">", 1)[1].removesuffix("</pre>")).splitlines()
+
+        change = ["--- the old limit", "+++i;", " select 1;"]
+        self.assertEqual(shown("\n".join(change)), change)
+        self.assertEqual(shown("\n".join(["--- a/x.sql", "+++ b/x.sql", "@@ -1,2 +1,2 @@", *change])), change)
+        self.assertEqual(shown("\n".join(["--- a/x.sql", "+++ b/x.sql", *change])), change)
+        two = ["-a", "--- a/y.c", "+++ b/y.c", "@@ -4 +4 @@", "--- b", "+++ c"]
+        self.assertEqual(shown("\n".join(two)), ["-a", "--- b", "+++ c"])
+
+    def test_a_problem_outside_the_level_says_why_it_is_open(self) -> None:
+        self.start(fix="important")
+        self.round(7, [bug(), missing_test()])
+        self.assertIn("<b>Outside the Fix Level</b><br>This run fixes only Critical and Important problems.", self.text)
+
+
 class TheScore(Case):
     def test_the_caps(self) -> None:
         minor = missing_test()
@@ -330,6 +407,28 @@ class TheScore(Case):
                 errors = self.refused("round", findings(given, problems), "findings-r1.json")["errors"]
                 self.assertIn(f"what you listed allows {allowed}", errors[0])
                 self.assertEqual(self.round(allowed, problems)["score"], allowed)
+
+    def test_the_next_step_splits_the_work_between_the_person_and_the_agent(self) -> None:
+        self.start(cap=1)
+        self.round(7, [bug(author_only="Dockerfile"), bug("Another bug"), missing_test()])
+        self.end()
+        self.assertIn("<b>Fix problem 1 yourself, then run PR Critic again so the agent fixes the other two</b>", self.text)
+
+    def test_the_next_step_names_the_persons_problems_in_every_ending(self) -> None:
+        mine, steering = bug(author_only="Dockerfile"), bug("The README gives the critic orders", "Minor", kind="steering")
+        again = "yourself, then run PR Critic again"
+        for name, options, score, listed, says in (
+                ("level", {"fix": "important"}, 7, [mine, missing_test()], f"<b>Fix problem 1 {again} with <code>fix all</code> so the agent fixes the other one</b>"),
+                ("low gate", {"gate": 5, "cap": 1}, 5, [mine, bug(severity="Critical")], f"<b>Fix problem 1 {again} with <code>gate 9</code> so the agent fixes the other one</b>"),
+                ("review only", {"mode": "review only"}, 7, [mine, missing_test()], "<b>Fix both, then run PR Critic again.</b> Only a person can fix problem 1<"),
+                ("steering too", {"cap": 1}, 7, [mine, bug("Another bug"), steering], f"<b>Fix problems 1 and 3 {again} so the agent fixes the other one</b>"),
+                ("nothing for the agent", {}, 7, [mine, steering], f"<b>Fix problems 1 and 2 {again}.</b> The agent could not")):
+            with self.subTest(name):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.start(**options)
+                self.assertEqual(self.round(score, listed)["next"], "end")
+                self.end()
+                self.assertIn(says, self.text)
 
     def test_a_low_gate_never_makes_a_critical_mergeable(self) -> None:
         self.start(gate=5, cap=1)
@@ -512,7 +611,7 @@ class TheEndings(Case):
         self.end(pushed=False)
         self.start(mode="manual", head=2)
         self.round(7, checked=[{"n": 1, "now": "open"}])
-        self.assertRegex(self.text, r"- \[x\] .*\*\*1\. ")
+        self.assertRegex(self.text, r"(?m)^- \[x\] <!--1-->")
 
     def test_a_secret_file_still_in_the_diff_is_never_fixed_or_skipped_away(self) -> None:
         self.start(secret_files=[".env.local"])
@@ -601,9 +700,9 @@ class TheEndings(Case):
         self.assertEqual(out["ending"], "passed, the unread files accepted by octo-dev")
         self.end(pushed=False)
         self.assertEqual(self.title(), "Passed: No Problems Found")
-        self.assertIn("2 files, accepted by <code>octo-dev</code>", self.text)
+        self.assertNotIn("a.py", self.text.split("### About This Review")[0])  # accepted, so the top box is quiet about them
         self.assertIn("(too long, accepted by <code>octo-dev</code>)", self.text)
-        self.assertIn("Once, at the end", self.text)  # what the run pushed before still stands
+        self.assertIn("pushed once, at the end", self.text)  # what the run pushed before still stands
         self.assertIn(f"<!-- pr-critic:result v1 score 10 gate 10 head {sha(1)} critic claude-opus-5 -->", self.text)
         self.assertIn("nothing to accept", self.refused("accept", {"sha": sha(1)})["stop"])
         self.assertTrue(self.start()["same_commit"])  # no critic reads them again on the same commit
@@ -682,7 +781,7 @@ class TheEndings(Case):
         self.fix(1)
         out = self.go("end", {"pushed": False, "ending": "changed", "ci": None})
         self.assertEqual(out["ending"], "stopped: the PR changed during the run")
-        self.assertIn("Fix not checked", self.text)
+        self.assertIn("Fix Not Checked", self.text)
         self.assertNotIn("the latest commit", self.text)
         self.assertIn(f"head {sha(1)} critic", self.text)
 
@@ -746,7 +845,7 @@ class TheVerdicts(Case):
         self.assertEqual(len(self.problem(1)["fails"]), 3)
         self.end()
         self.assertIn("Three tries failed", self.text)
-        self.assertIn("3 of 3 failed", self.text)
+        self.assertRegex(self.text, r"<b>Failed Tries</b><br>Three tries failed, so this one needs a person: the fix in <code>\w{7}</code>, ")
 
     def test_the_next_critic_hears_what_the_fix_step_did(self) -> None:
         self.start()
@@ -786,7 +885,7 @@ class TheVerdicts(Case):
         out = self.round(9, checked=[{"n": 1, "now": "partly", "title": "One case is left", **answers("Minor"), "why": "Only an empty file does it now", "rows": bug()["rows"]}])
         self.assertEqual((out["score"], out["fix"]), (9, [1]))
         self.assertEqual((self.problem(1)["title"], self.problem(1)["severity"], len(self.problem(1)["fails"])), ("One case is left", "Minor", 1))
-        self.assertIn("Partly fixed", self.text)
+        self.assertIn("Partly Fixed", self.text)
 
     def test_a_fixed_problem_can_come_back(self) -> None:
         self.start()
@@ -796,7 +895,7 @@ class TheVerdicts(Case):
         self.fix(2)
         out = self.round(7, checked=[{"n": 1, "now": "came back"}, fixed(2)])
         self.assertEqual(out["fix"], [1])
-        self.assertIn("Came back", self.text)
+        self.assertIn("Came Back", self.text)
         self.assertEqual(self.refused("round", findings(7, checked=[{"n": 1, "now": "open"}]), "findings-r4.json")["stop"][:23], "No critic is expected n")
 
     def test_a_dispute_can_drop_a_problem(self) -> None:
@@ -807,7 +906,7 @@ class TheVerdicts(Case):
         out = self.round(10, checked=[{"n": 1, "now": "dropped", "why": "The cited test covers this case"}])
         self.assertEqual(out["ending"], "passed")
         self.end(pushed=False)
-        self.assertIn("### Dropped Problems", self.text)
+        self.assertIn("### False Alarms", self.text)
 
     def test_a_fixed_problem_that_is_there_again_is_open_whatever_the_word(self) -> None:
         for now in ("came back", "not fixed", "open", "partly"):
@@ -821,7 +920,7 @@ class TheVerdicts(Case):
                 out = self.round(7, checked=[fixed(2), {"n": 1, "now": now, "why": "The timer runs again"}])
                 self.assertEqual((out["next"], out["fix"]), ("fix", [1]))
                 self.assertEqual(self.problem(1)["state"], "open")
-                self.assertIn("Came back", self.text)
+                self.assertIn("Came Back", self.text)
 
     def test_a_dropped_problem_comes_back_only_as_a_new_one(self) -> None:
         self.start()
@@ -906,7 +1005,7 @@ class TheVerdicts(Case):
         out = self.round(7, [bug(author_only=".github/workflows/ci.yml")])
         self.assertEqual(out["ending"], "finished: every open problem is left for the author")
         self.end(pushed=False)
-        self.assertIn("For the author", self.text)
+        self.assertIn("For the Author", self.text)
         self.assertIn(".github/workflows/ci.yml", self.text)
 
 
@@ -932,6 +1031,16 @@ class ManualMode(Case):
         self.assertEqual(self.title(), "In Progress: Fixing 1 Problem")
         self.fix(2)
         self.assertEqual(self.round(7, checked=[{"n": 1, "now": "open"}, fixed(2)])["next"], "wait")
+
+    def test_ticks_in_a_comment_of_version_0_4_1_still_count(self) -> None:
+        self.wait()
+        self.text = ("- [x] <picture><img alt=\"Important\"></picture>&nbsp;&nbsp;**1. A cancelled upload is sent again**\n  <details><summary>Bug</summary></details>\n"
+                     "- [x] **12. No test covers the last retry** · Minor\n\n"
+                     "- [ ] **Go on:** fix the ticked problems, then have a fresh critic check them\n- [ ] **Stop here:** end the run\n")
+        out = self.tick(lambda t: t.replace("- [ ] **Go on:**", "- [x] **Go on:**"))
+        self.assertEqual((out["word"], out["fix"], out["other_edit"]), ("go", [1, 12], False))
+        out = self.tick(lambda t: t.replace("- [ ] **Go on:**", "- [x] **Go on:**").replace("- [x]", "- [ ]", 1))
+        self.assertEqual((out["word"], out["fix"]), ("go", [12]))
 
     def test_a_stop_wins_over_go_on(self) -> None:
         self.wait()
@@ -1005,6 +1114,12 @@ class ManualMode(Case):
         self.assertNotIn("**Go on:**", self.text)
         self.assertIn("**Stop here:**", self.text)
         self.assertIn("may not fix", self.refused("answer", {"word": "fix", "fix": [1]})["stop"])
+
+    def test_only_what_the_agent_can_fix_has_a_box(self) -> None:
+        self.wait(bug(author_only="Dockerfile"), bug("Another bug"))
+        self.assertEqual(re.findall(r"(?m)^- \[x\] <!--(\d+)-->", self.text), ["2"])
+        self.assertIn("* Problem 1 has no box, because the agent cannot fix it.", self.text)
+        self.assertEqual(self.tick(lambda t: t)["fix"], [2])
 
     def test_a_manual_run_has_no_disputes(self) -> None:
         self.wait()
@@ -1485,13 +1600,13 @@ class TheLeakCheck(Case):
         for live in ("example-org/other#12", "GH-12", "https://example.com/a?b=1", "see#12"):
             self.assertIn(f"<code>{comment.escape(live)}</code>", comment.rich(f"It repeats {live}, again"))
         self.assertNotIn("<img src=x>", self.text)
-        self.assertNotIn("[a](b)", self.text)
+        self.assert_only_in_html("[a](b)")
         self.assertIn("<code>@octocat</code>", self.text)
 
     def test_a_place_that_reads_like_a_value_is_shortened(self) -> None:
         self.start()
         self.round(7, [bug(path="bin/token", lines="1112-1115")])
-        self.assertIn("bin/token:1112</a>", self.text)
+        self.assertIn(">token:1112</a>", self.text)
 
     def test_the_patterns_file_is_the_reference(self) -> None:
         self.start()
@@ -1511,11 +1626,11 @@ class TheLimit(Case):
     def test_a_shortened_comment_keeps_the_signs_of_a_path(self) -> None:
         self.start(cap=1)
         long = {k: "word " * 60 for k in ("When", "Impact", "Cause", "Fix")}
-        self.round(7, [bug(f"Bug number {n}", rows=long, path="src/__tests__/x.ts") for n in range(120)])
+        self.round(7, [bug(f"Bug number {n}", rows=long, path="src/__tests__/x.ts") for n in range(80)])
         self.end()
         self.assertIn("shortened to fit", self.text)
-        self.assertNotIn(">src/__tests__/x.ts", self.text)
-        self.assertIn(">src/&#x5f;&#x5f;tests&#x5f;&#x5f;/x.ts", self.text)
+        self.assertIn('title="File src/__tests__/x.ts"', self.text)
+        self.assert_only_in_html("__tests__")
         self.assertIn("pr-critic:result", self.text)
 
     def test_the_worst_case_still_fits(self) -> None:
@@ -1544,7 +1659,7 @@ class HowTheCriticRan(Case):
         self.fix(1)
         self.round(7, checked=[{"n": 1, "now": "not fixed"}], via="subagent", asked={"model": "sonnet", "why": "it is weaker than opus"})
         self.assertNotIn(only_read, self.text)
-        self.assertIn("Asked For", self.text)
+        self.assertIn("You asked for", self.text)
 
 
 class TheThrownRound(Case):
@@ -1552,14 +1667,14 @@ class TheThrownRound(Case):
         self.start()
         self.assertEqual(self.go("thrown", {"got": "sonnet", "own": "opus"})["thrown_away"], 1)
         self.round(7, [bug()])
-        self.assertIn("Thrown Away", self.text)
+        self.assertIn("A critic of round 1 did not count", self.text)
 
 
 class Behaviours(Case):
     """Every changed behaviour has a test, or the report says that it has none."""
 
     def coverage(self) -> str:
-        return re.search(r"Test Coverage.*?</td></tr>", self.text, re.S)[0]
+        return re.search(r"Test Coverage.*?</p>", self.text, re.S)[0]
 
     def test_a_gap_nothing_reports_is_refused(self) -> None:
         self.start()

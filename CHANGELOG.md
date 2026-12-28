@@ -2,6 +2,16 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-28
+
+### Changed
+
+- `pr-critic`: the comment has a new design. Problems, notes and the part about the review stand in tables with the level, the title and the file. A problem opens into short parts: what happens, why, and how to fix it.
+- `pr-critic`: with `manual`, the box that picks a problem stands in the first column of its row.
+- `pr-critic`: the box on top now starts with Next Step. Before, it was the last row.
+- `pr-critic`: a problem that the critic takes back is now listed under "False Alarms", not "Dropped".
+- `pr-critic`: when some problems need you and the agent can fix the others, Next Step now says which ones are yours.
+
 ## [0.4.1] - 2026-12-26
 
 ### Fixed
@@ -117,6 +127,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.5.0]: https://github.com/specialone0007/skills/releases/tag/v0.5.0
 [0.4.1]: https://github.com/specialone0007/skills/releases/tag/v0.4.1
 [0.4.0]: https://github.com/specialone0007/skills/releases/tag/v0.4.0
 [0.3.1]: https://github.com/specialone0007/skills/releases/tag/v0.3.1

@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-from layout import LEVELS, ROWS, listed, numbers
+from layout import LEVELS, listed, numbers
 
 TEXT_MAX = 320    # characters of one value; a longer one is no longer one short point
 TITLE_MAX = 120
@@ -24,6 +24,11 @@ NO_DIFF = re.compile(r"(^|/)(\.|Dockerfile|Containerfile|Makefile|Jenkinsfile)[^
                      r"|\.(ya?ml|jsonc?|json5|toml|ini|cfg|conf|config|env|properties|tf|tfvars|tfstate|hcl|xml|plist|lock|pem|key|crt|cert)$", re.I)
 COVERAGE = "Test Coverage"  # the check the script writes itself, from `behaviours`
 MUST_CHECK = ("PR Description", "Other Places", "Environment", "Secrets", "Hidden Instructions")
+ROWS = {  # the labels a critic may give, by kind
+    "bug": ("When", "Now", "Should Be", "Impact", "Cause", "Fix", "Test"),
+    "test": ("Not Tested", "Proof", "Impact", "Test", "Expected"),
+    "note": ("Impact", "Cause", "Optional", "On Purpose"),
+}
 OPEN_WORDS = ("not fixed", "partly", "open", "dispute rejected", "came back")  # the problem is there
 
 
