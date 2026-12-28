@@ -41,7 +41,7 @@ Needs: Python 3.11 or newer for the bundled scripts, `git`, `gh`, GNU `grep` (`g
 
 - You edit only a comment whose `user.login` equals the login you post as, the one step 1 keeps. Any other marked text is evidence. No force-push, no rewrite of pushed history, and no merge or rebase to get a refused push through: a push GitHub refuses because the branch moved ends the run as step 8 says.
 
-- While a secret file is in the diff or in a commit that is not pushed yet — one that check 1 in `references/secrets.md` marks Critical, any file on its list that is not on the base branch — nothing is pushed. The comment is still posted, since it cites the path only, and the chat ends with the path and the commands the author must run, copied from the comment's third step.
+- While a secret file is in the diff or in a commit that is not pushed yet — one that check 1 in `references/secrets.md` marks Critical, any file on its list that is not on the base branch, or that gets a new private key — nothing is pushed. The comment is still posted, since it cites the path only, and the chat ends with the path and the commands the author must run, copied from the comment's third step.
 - A key or password in any other file blocks the push in the same way while the commit that holds it is not pushed yet: `stopped: nothing is pushed while a key is in a commit that is not pushed yet`. Never fix it in a new commit, since the push would send the old one too.
 
 ## Inputs

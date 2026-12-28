@@ -404,6 +404,7 @@ class ARound(Repo):
         self.assertIn("ci/npm.txt, renamed from ci/.npmrc, private key material", self.seen)
         self.assertIn("':(exclude,top,literal)settings [1].txt'", self.read("critic-r1.md"))
         self.assertIn("+++ b/notes.txt", self.read("diff-r1.patch"))
+        self.assertNotIn("empty.txt, renamed", self.seen)
         self.assertEqual(json.loads(self.read("unpushed.json"))["kept"], ["ci/npm.txt"])
 
     def test_a_secret_file_the_change_adds_and_then_renames_is_critical(self) -> None:
@@ -443,6 +444,61 @@ class ARound(Repo):
                 self.two_commits(lambda: self.put(".env.prod", f"API_KEY={'' if edited else VALUE}\nB=2\nC=3\n"), second)
                 self.assertIn(f"settings.txt line 1 API_KEY value_len={len(VALUE)}", self.seen)
                 self.assertNotIn("gone from the newest one", self.read("params-r1.md"))
+
+    def test_a_name_a_secret_file_had_in_between_is_never_opened(self) -> None:
+        for last in ("moved", "deleted"):
+            with self.subTest(last=last):
+                def second() -> None:
+                    self.git("mv", ".env.prod", "a.txt")
+                    self.commit()
+                    self.git("mv", "a.txt", "b.txt") if last == "moved" else self.git("rm", "-q", "a.txt")
+                    self.put("z.txt", "z\n")
+                self.two_commits(lambda: self.put(".env.prod", f"API_KEY={VALUE}\nB=2\n"), second)
+                params = self.read("params-r1.md")
+                self.assertIn("a.txt, renamed from .env.prod, in a commit that is not pushed yet, and gone from the newest one", params)
+                self.assertIn(":(exclude,top,literal)a.txt", self.read("critic-r1.md"))
+                (self.assertNotIn if last == "moved" else self.assertIn)("a.txt line 1 API_KEY", params)
+
+    def test_what_the_base_renamed_is_not_the_changes(self) -> None:
+        def first() -> None:
+            self.put("secrets.json", "a setting\n" * 9)
+            self.commit()
+            (self.root / "app").mkdir(exist_ok=True)
+            self.git("mv", "secrets.json", "app/config.json")
+            self.commit()
+            self.put("app/config.json", "a setting\n" * 9 + "edited on the base\n")
+
+        def second() -> None:
+            self.git("checkout", "-qb", "side", "two~2")  # started before the base renamed the file
+            self.addCleanup(lambda: self.git("branch", "-qD", "side"))
+            self.put("mine.txt", "mine\n")
+            self.commit()
+            for tip in ("two~1", "two"):
+                self.git("merge", "-q", "--no-ff", "--no-edit", tip)
+            self.git("checkout", "-qB", "two")
+            self.put("app/config.json", "a setting\n" * 9 + "edited on the base\nand here\n")
+        self.assertEqual(self.two_commits(first, second)["secret_files"], [])
+        self.assertNotIn("app/config.json, renamed", self.seen)
+
+    def test_a_file_that_was_a_secret_name_for_a_while_is_the_bases(self) -> None:
+        def second() -> None:
+            self.git("mv", "app.json", "secrets.json")
+            self.commit()
+            self.git("mv", "secrets.json", "app.json")
+            self.commit()
+            self.put("app.json", "a setting\n" * 9 + "more\n")
+        self.two_commits(lambda: self.put("app.json", "a setting\n" * 9), second)
+        self.assertNotIn("app.json, renamed", self.seen)
+
+    def test_a_new_key_in_place_of_another_one_is_critical(self) -> None:
+        def pem(name: str) -> str:
+            return "-----BEGIN PRIVATE KEY-----\n" + (name * 40)[:40] + "\n-----END PRIVATE KEY-----\n"
+        files = {"swapped.pem": (pem("Ab1"), pem("Cd2")), "second.pem": (pem("Ab1"), pem("Ab1") + pem("Cd2")), "moved.pem": (pem("Ab1") + pem("Cd2"), pem("Cd2") + pem("Ab1")),
+                 "beside.pem": (pem("Ab1"), "# a comment\n" + pem("Ab1") + "Subject: " + "x" * 30 + "\n"),
+                 "service-account.json": (json.dumps({"private_key": pem("Ab1"), "id": "a" * 20}, indent=1), json.dumps({"private_key": pem("Ab1"), "id": "b" * 20}, indent=1)),
+                 "service-account-2.json": (json.dumps({"private_key": pem("Ab1")}), json.dumps({"private_key": pem("Cd2")}))}
+        out = self.two_commits(lambda: [self.put(k, v[0]) for k, v in files.items()], lambda: [self.put(k, v[1]) for k, v in files.items()])
+        self.assertEqual(sorted(out["secret_files"]), ["second.pem", "service-account-2.json", "swapped.pem"])
 
     def test_a_rename_inside_a_merge_is_seen(self) -> None:
         def second() -> None:

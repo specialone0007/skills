@@ -94,6 +94,26 @@ def holds_key(root: Path, p: Patterns, sha: str, path: str) -> bool:
     return any(p.key.search(line) for line in text_at(root, sha, path))
 
 
+KEY_TEXT = re.compile(r"[A-Za-z0-9+/=]{16,}")
+
+
+def new_key(root: Path, p: Patterns, base: str, kept: list[str], head: str, path: str) -> bool:
+    """Whether a file holds a private key that none of its versions on the base holds. An edit beside a key is none."""
+    if not holds_key(root, p, head, path):
+        return False
+    old = [line for x in kept for line in text_at(root, base, x)]
+    if not any(map(p.key.search, old)):
+        return True
+    known, inside = {x for line in old for x in KEY_TEXT.findall(line)}, False
+    for line in text_at(root, head, path):
+        starts, here = bool(p.key.search(line)), KEY_TEXT.findall(line)
+        if (starts or inside) and set(here) - known:
+            return True
+        # a key on one line, as in JSON, ends there; any other goes on to its END line
+        inside = (starts and not here or inside and not starts) and "-----END" not in line
+    return False
+
+
 def names(root: Path, base: str, head: str) -> list[str]:
     """Every path of the change that still exists on the head."""
     raw = git(root, "diff", "--no-ext-diff", "--name-only", "--diff-filter=d", "-z", base, head)
@@ -112,17 +132,28 @@ def renamed(root: Path, p: Patterns, base: str, head: str) -> dict[str, list[str
     that list: {path: the names on the list}. Git's renames show it, and so does content that is the same to the byte, as when
     a new `.env` takes the place of the one that moved. Every commit is read, merges too, because a file that the change adds
     and then renames is only a new file between the base and the head."""
-    entries = []  # (the names before and now, the id of the content now)
-    for args in (["diff", base, head], ["log", "-m", "--format=", head, "--not", base]):
+    diffs = []  # (the commit, how many parents it has, [(the names before and now, the id of the content now)])
+    for args in (["diff", base, head], ["log", "-m", "--format=%x01%H %P", head, "--not", base]):
+        diffs.append(("", 1, []))
         raw = git(root, args[0], "--no-ext-diff", *RENAMES, "--raw", "--no-abbrev", "-z", *args[1:]).decode("utf-8", "replace")
         parts = iter(x.lstrip("\n") for x in raw.split("\0"))
         for x in parts:
-            if x:  # `:100644 100644 <id> <id> R100`, then the old name and the new one; one name when it kept it
+            if x.startswith("\x01"):  # a merge comes once for each parent
+                sha, *parents = x[1:].split()
+                diffs.append((sha, max(1, len(parents)), []))
+            elif x:  # `:100644 100644 <id> <id> R100`, then the old name and the new one; one name when it kept it
                 _, mode, _, blob, status = x.split(" ")
                 both_ = [next(parts) for _ in range(2 if status[0] in "RC" else 1)]
                 if mode not in ("000000", "160000"):
-                    entries.append((both_, blob))
+                    diffs[-1][2].append((both_, blob))
+    # what a merge took over as it was on one side is not the change's own: that side's commits show it, or the base has it
+    times: dict[tuple[str, str], int] = {}
+    for sha, _, found_ in diffs:
+        for x, _ in found_:
+            times[sha, x[-1]] = times.get((sha, x[-1]), 0) + 1
     tree = [x.partition("\t") for x in git(root, "ls-tree", "-r", "-z", base).decode("utf-8", "replace").split("\0") if x]
+    same = {(path, x.split(" ")[2]) for x, _, path in tree}
+    entries = [(x, blob) for sha, parents, found_ in diffs for x, blob in found_ if (not sha or times[sha, x[-1]] >= parents) and (x[-1], blob) not in same]
     on_list: dict[str, set[str]] = {}
     for path, blob in [(path, x.split(" ")[2]) for x, _, path in tree] + [(x[-1], blob) for x, blob in entries]:
         if p.listed(path) or p.maybe.search(path):
@@ -251,10 +282,10 @@ def check_1(root: Path, p: Patterns, base: str, head: str, paths: list[str], was
         if named or (old or p.maybe.search(path)) and holds_key(root, p, head, path):
             # a file that got a secret file's content is excused by that file, never by an ordinary one it replaced
             kept = [x for x in old or [path] if on(root, base, x)]
-            new_key = kept and holds_key(root, p, head, path) and not any(holds_key(root, p, base, x) for x in kept)
+            fresh = kept and new_key(root, p, base, kept, head, path)
             note = f"renamed from {old[0]}, " if old else ""
             # a file the base has is excused, but never a private key that the change puts into it
-            if kept and not new_key:
+            if kept and not fresh:
                 tracked.append(path)
                 rows.append(f"{path}, {note}already tracked on the base branch, judged by check 2")
             else:
@@ -469,9 +500,9 @@ def still_as_accepted(root: Path, head: str, state: dict) -> list[str]:
 
 
 def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: list[str], diff: list[str], state: dict,
-                         was: dict[str, list[str]]) -> tuple[dict, list[str], list[str]]:
+                         was: dict[str, list[str]]) -> tuple[dict, list[str], list[str], list[str]]:
     """What the commits hold that a push would still send, though the newest one may no longer: (unpushed.json, rows for
-    check 2, rows for check 3)."""
+    check 2, rows for check 3, the secret files under another name)."""
     base, there = f["base"], f["there"]
     sent = Sent(root, base, head, there)
     commits = sent.commits
@@ -486,7 +517,8 @@ def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: lis
 
     envs, gone_2 = [x for x in commits if p.samples.search(x) or (p.secret.search(x) or x in hidden) and x not in files], []
     for path in envs:
-        now = {x[1:] for x in values_2(root, p, head, [x for x in paths if x == path or path in was.get(x, [])], was)}
+        old = {path, *was.get(path, [])}  # under whatever name the newest commit holds it now
+        now = {x[1:] for x in values_2(root, p, head, [x for x in paths if x in old or old & set(was.get(x, []))], was)}
         for sha in commits[path]:
             for row, *what in values_2(root, p, sha, [path], was):
                 if len(what[1]) >= 24 and not p.placeholder.search(what[1].lower()) and tuple(what) not in now:
@@ -503,7 +535,7 @@ def waiting_to_be_pushed(root: Path, p: Patterns, f: dict, head: str, paths: lis
             if WORDS.search(what[0]) and tuple(what) not in seen:
                 seen.add(tuple(what))
                 gone_3.append(re.sub(r"^line \d+ ", "", row) + f", in commit {sha[:12]}, which is not pushed yet, and gone from the newest one")
-    return {"head": head, "files": files, "blocked": blocked, "public": public, "left": left, "paths": sorted(commits), "reset": reset_to(sent.send)}, gone_2, gone_3
+    return {"head": head, "files": files, "blocked": blocked, "public": public, "left": left, "paths": sorted(commits), "reset": reset_to(sent.send)}, gone_2, gone_3, hidden
 
 
 # --- the run folder -----------------------------------------------------------
@@ -814,13 +846,14 @@ def round_(folder: Path, args: list[str]) -> dict:
     diff_file = folder / f"diff-r{tag}.patch"
     diff_file.write_bytes(raw)
     diff = lines_of(raw)
-    local, gone_2, gone_3 = waiting_to_be_pushed(root, p, f, head, paths, diff, state, was)
+    local, gone_2, gone_3, hidden = waiting_to_be_pushed(root, p, f, head, paths, diff, state, was)
     local["accepted"] = still_as_accepted(root, head, state)
     local["kept"] = [x for x in dict.fromkeys(critical + local["files"]) if on(root, head, x) and any(on(root, base, y) for y in (x, *was.get(x, [])))]
     local["change"] = sorted(set(git(root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head).decode("utf-8", "replace").split("\0")) - {""})
     save(folder, "unpushed.json", json.dumps(local, indent=1, ensure_ascii=False) + "\n")
     rows_1 += [f"{x}, Critical: a commit that is not pushed yet holds it" for x in local["files"] if x not in critical]
     critical += [x for x in local["files"] if x not in critical]
+    rows_1 += [f"{x}, renamed from {was[x][0]}, in a commit that is not pushed yet, and gone from the newest one" for x in hidden if x not in critical and x not in tracked]
     checks = {"check 1, secret files": rows_1, "check 2, sample and tracked files": check_2(root, p, head, [x for x in paths if p.samples.search(x)] + tracked, was) + gone_2,
               "check 3, long literals": check_3(p, diff) + gone_3, "check 4, new environment reads": check_4(root, p, head, diff)}
     body = (folder / "body.md").read_text(encoding="utf-8")
@@ -843,7 +876,7 @@ def round_(folder: Path, args: list[str]) -> dict:
     earlier = f"{before.as_posix()}" if k > 1 or f.get("again") else "none, this is the first round"
     header = HEADER.format(k=k, report=(SAVE if SANDBOX[via] == "prompt only" else PRINT).format(file=findings), params=params_file, diff=diff_file.as_posix(),
                            before=earlier, skill=SKILL.as_posix(), root=f["root"])
-    if out_too:
+    if out_too := left_out(was, critical + tracked + hidden):
         header += ("- files whose content comes from a file on the secret-file list, so they are on it too: never open one, and add these to the exclusions of every search: "
                    + " ".join(shlex.quote(x) for x in out_too) + "\n")
     prompt = save(folder, f"critic-r{tag}.md", header + "\n" + sections() + "\n" + (SKILL / "references" / "findings.md").read_text(encoding="utf-8"))
