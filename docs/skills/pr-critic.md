@@ -11,6 +11,8 @@ An agent that reviews its own work already believes in it. PR Critic gives the r
 
 It needs Python 3.11 or newer, git, the [`gh`](https://cli.github.com) CLI signed in to GitHub, and an agent that can start a second agent. On macOS it also needs GNU grep (`brew install grep`). Commit your work first: a run does not start while a tracked file has uncommitted changes.
 
+In Claude Code, use auto mode for a run you do not want to watch. In the default and accept-edits modes, Claude Code asks you before it writes a file under `.git`, and PR Critic keeps its files there.
+
 ## How It Works
 
 <p align="center">
@@ -22,7 +24,7 @@ It needs Python 3.11 or newer, git, the [`gh`](https://cli.github.com) CLI signe
 
 1. **You ask**, in your own words: *"run pr-critic on this PR"*. It also works on a branch that has no pull request yet: the result then stays in chat, and the checked fixes are still pushed if the branch is on GitHub.
 2. **A fresh critic reads the change**, looks for what it breaks elsewhere, and scores it out of ten. It runs on your agent's own model or a stronger one, never a weaker one.
-3. **Your agent fixes the problems** and commits the fixes. Nothing is pushed yet. If it thinks a finding is wrong, it gives its evidence instead, and the next critic decides.
+3. **Your agent fixes the problems** and commits the fixes. Nothing is pushed yet. If it thinks a finding is wrong, it gives its evidence instead, and the next critic decides. When your pull request's description claims something the code does not do, it may correct that claim and leaves the rest as it is.
 4. **A new critic checks each fix** and looks for new problems. Steps 3 and 4 repeat until the score reaches 9 and what was open then had one more fix and check, until what is left needs you, or until five rounds in a row bring no better score.
 5. **The checked fixes are pushed once**, so your CI runs once and not after every round.
 

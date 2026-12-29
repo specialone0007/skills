@@ -448,14 +448,18 @@ def ci_row(s: dict, over: bool) -> str:
     ci = s.get("ci")
     if ci is None:
         return mark("skip", "Not read in this run" if s["head"] in s["known"] else "Not run, the reviewed commit was never pushed")
-    total = ci["passed"] + ci["failed"] + ci["not_started"]
+    running = ci.get("running") or 0
+    total = ci["passed"] + ci["failed"] + running + ci["not_started"]
+    still = f", {running} still running" if running else ""
     why = f", {rich(ci['why'])}" if ci.get("why") else ""
     if not total:
         return mark("skip", f"No checks ran{why}")
     if ci["failed"]:
-        return mark("fail", f"{ci['failed']} of {total} failed{why}")
+        return mark("fail", f"{ci['failed']} of {total} failed{still}{why}")
     if ci["not_started"]:
-        return mark("warn", f"{ci['passed']} of {total} passed{why}")
+        return mark("warn", f"{ci['passed']} of {total} passed{still}{why}")
+    if running:
+        return mark("wait", f"{ci['passed']} of {total} passed{still}{why}")
     return mark("ok", "Passed")
 
 
@@ -491,8 +495,16 @@ def passed_title(s: dict) -> str:
         text = "1 Problem Fixed" if done == 1 else "Both Problems Fixed" if done == 2 else f"All {done} Problems Fixed"
     else:
         text = "No Problems Found"
-    idle = (s.get("ci") or {}).get("not_started")
-    return f"Passed: {text}" + (f", {plain(idle, 'CI Check')} Left" if idle else "")
+    ci = s.get("ci") or {}
+    idle, running = ci.get("not_started") or 0, ci.get("running") or 0
+    return f"Passed: {text}" + (f", {plain(idle + running, 'CI Check')} {'Left' if idle else 'Running'}" if idle or running else "")
+
+
+def ci_steps(ci: dict) -> list[str]:
+    """What the checks still need before a merge."""
+    idle, running = ci.get("not_started") or 0, ci.get("running") or 0
+    return ([f"run the missing CI check{'s' * (idle != 1)} again"] if idle else []) + (
+        [f"wait until the running CI check{' passes' if running == 1 else 's pass'}"] if running else [])
 
 
 def newest(old: list[dict], new: list[dict] | None) -> list[dict]:
@@ -562,8 +574,7 @@ def next_step(s: dict, over_push: str) -> str:
         if over_push:
             return f"<b>Push the checked fixes</b> with <code>{escape(over_push)}</code>"
         steps = [rich(s["last"]["look_here"]["do"])] if s["last"].get("look_here") else []
-        if ci.get("not_started"):
-            steps.append("run the missing CI check again" if ci["not_started"] == 1 else "run the missing CI checks again")
+        steps += ci_steps(ci)
         last = "merge" if s["what"] == "PR" else "open a PR"
         steps = [", ".join(steps) + f", then {last}"] if steps else ["Merge after a human review" if last == "merge" else "Open a PR"]
         return f"<b>{capital(steps[0])}</b>"
@@ -1336,7 +1347,7 @@ def same(run: Run, d: dict) -> dict:
     title = "Not Ready to Merge: CI Failed" if bad else "Not Ready to Merge: Conflict With the Base Branch" if conflict else f"Passed: Same Change as PR {d['other']}"
     do = ("<b>Look at the failed check.</b> PR Critic reports CI and never fixes it" if bad
           else "<b>Solve the conflict with the base branch, then run PR Critic again.</b> It never merges a branch into another" if conflict
-          else "<b>Run the missing CI check again, then merge</b>" if ci.get("not_started") else "<b>Merge after a human review</b>")
+          else f"<b>{capital(', '.join(ci_steps(ci)))}, then merge</b>" if ci_steps(ci) else "<b>Merge after a human review</b>")
     rows = [("Next Step", do), ("CI", ci_row(s, True)), *([("Conflict", mark("fail", "This PR cannot be merged into its base branch yet"))] if conflict else []),
             ("Result From", f'<a href="{escape(d["url"])}">The PR Critic comment on PR {d["other"]}</a>, commit {commit(s, d["other_head"])}'),
             ("This PR", f"The same change as PR {d['other']}, so no critic ran here"), ("Reviewed", f"{commit(s, d['head'])}, the latest commit")]

@@ -102,12 +102,12 @@ Write each one to the run folder with your file-writing tool. A key that has not
 ```json
 {
   "pushed": true,
-  "ci": {"passed": 4, "failed": 0, "not_started": 0, "why": ""},
+  "ci": {"passed": 4, "failed": 0, "running": 0, "not_started": 0, "why": ""},
   "tests": [{"cmd": "npm test", "ok": true}]
 }
 ```
 
-- `ci`: the counts from `gh pr checks`; `why` in a few words for a check that failed or never started. `null` when the reviewed commit was never pushed. A repository with no checks is all zeros. Left out with no PR, and required on one when the reviewed commit is on it, pushed now or before, unless `ending` is `changed`.
+- `ci`: the counts from `gh pr checks`; `running` for a check that is pending, `not_started` only for one GitHub refused to start or cancelled, and `why` in a few words for a check that failed, never started or still runs: name the check, and say so when it waits for a person's approval. `null` when the reviewed commit was never pushed. A repository with no checks is all zeros. Left out with no PR, and required on one when the reviewed commit is on it, pushed now or before, unless `ending` is `changed`.
 - `tests`: only what ran on the reviewed commit after the last `reading`, which already carries its own. A result replaces the earlier one of the same `cmd` and leaves the others. Left out when nothing ran.
 - `push_command`: the command that pushes the checked commits, only when they stayed here: the branch has no upstream, or the push failed. Written `git push <remote> <branch>`, and left out when the leak check refuses it.
 - `pushed` is `false` while a push would publish a secret file or a key, and with `ending`.

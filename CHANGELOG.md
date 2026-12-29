@@ -2,6 +2,19 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.3] - 2026-12-29
+
+### Changed
+
+- `pr-critic`: the comment shows a check that still runs as running, and says to wait for it. Before, it could count as missing, and the comment said to run it again.
+- `pr-critic`: the docs page says to use auto mode in Claude Code for a run nobody watches, and that a run may correct a wrong claim in your own pull request's description.
+
+### Fixed
+
+- `pr-critic`: the last check before a post also finds keys of GitLab, Stripe, Google, npm and SendGrid, the newer GitHub tokens, JSON web tokens and private key headers when they stand alone in a sentence.
+- `pr-critic`: after the push it waits at most 30 minutes for the checks. A check that never finished could keep the run open for good.
+- `pr-critic`: before it corrects a claim in the pull request's description, it reads the description again. Before, it could overwrite an edit made during the run.
+
 ## [0.5.2] - 2026-12-29
 
 ### Fixed
@@ -141,6 +154,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.5.3]: https://github.com/specialone0007/skills/releases/tag/v0.5.3
 [0.5.2]: https://github.com/specialone0007/skills/releases/tag/v0.5.2
 [0.5.1]: https://github.com/specialone0007/skills/releases/tag/v0.5.1
 [0.5.0]: https://github.com/specialone0007/skills/releases/tag/v0.5.0
