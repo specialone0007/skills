@@ -47,6 +47,6 @@ With no PR, when `issue` was typed or `begin` answers `place` `issue`, find, ret
 
 ## Report Mode
 
-`report` mode is steps 1 to 5 with nothing fixed, committed or pushed, then step 8 without its push: one `gh pr checks <n>` when a PR exists, and the script's `end` with `"pushed": false`. `begin.json` gets `"mode": "review only"`. It covers `review only`, `fix none`, someone else's PR (step 1), and a session where `gh` cannot be used (below), whose `place` is `file`. When a `manual` run still waits on this branch, with `state: waiting` in the run folder's `wait.md`, first do what `references/manual.md` § Picking Up Again says about `review only`.
+`report` mode is steps 1 to 5 with nothing fixed, committed or pushed, then step 8 without its push: one `gh pr checks <n>`, without waiting, when a PR exists, and the script's `end` with `"pushed": false`. `begin.json` gets `"mode": "review only"`. It covers `review only`, `fix none`, someone else's PR (step 1), and a session where `gh` cannot be used (below), whose `place` is `file`. When a `manual` run still waits on this branch, with `state: waiting` in the run folder's `wait.md`, first do what `references/manual.md` § Picking Up Again says about `review only`.
 
 A token session where `gh api user` fails, or no `gh` at all: `report` mode — no stub, no CI row, no issue, the branch's full commit messages in place of the PR body, locations as plain code spans — with `place` set to `file` and `<git-dir>/pr-critic/block-last.md` handed to the user to post, and the chat saying `gh` could not be used.

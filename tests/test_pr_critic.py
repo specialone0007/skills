@@ -195,6 +195,29 @@ class TheOrdinaryRun(Case):
         self.end(ci={"passed": 3, "failed": 1, "not_started": 0, "why": "lint"})
         self.assertEqual(self.title(), "Not Ready to Merge: CI Failed")
 
+    def test_running_checks_are_waited_for_and_missing_ones_run_again(self) -> None:
+        self.start()
+        self.round(10)
+        for ci, title, row, step in (
+            ({"running": 3}, "3 CI Checks Running", "1 of 4 passed, 3 still running", "<b>Wait until the running CI checks pass, then merge</b>"),
+            ({"running": 1}, "1 CI Check Running", "1 of 2 passed, 1 still running", "<b>Wait until the running CI check passes, then merge</b>"),
+            ({"not_started": 1}, "1 CI Check Left", "1 of 2 passed", "<b>Run the missing CI check again, then merge</b>"),
+            ({"running": 1, "not_started": 2}, "3 CI Checks Left", "1 of 4 passed, 1 still running",
+             "<b>Run the missing CI checks again, wait until the running CI check passes, then merge</b>"),
+        ):
+            with self.subTest(ci=ci):
+                self.end(ci={"passed": 1, "failed": 0, "not_started": 0} | ci)
+                self.assertEqual(self.title(), f"Passed: No Problems Found, {title}")
+                self.assertIn(row, self.text)
+                self.assertIn(step, self.text)
+
+    def test_a_failed_check_counts_more_than_a_running_one(self) -> None:
+        self.start()
+        self.round(10)
+        self.end(ci={"passed": 1, "failed": 1, "running": 2, "not_started": 0, "why": "lint"})
+        self.assertEqual(self.title(), "Not Ready to Merge: CI Failed")
+        self.assertIn("1 of 4 failed, 2 still running, lint", self.text)
+
     def test_failed_tests_are_never_called_passed(self) -> None:
         self.start()
         self.round(10)
@@ -1243,6 +1266,8 @@ class AnotherRun(Case):
         self.go("same", data)
         self.assertEqual(self.title(), "Passed: Same Change as PR 30")
         self.assertIn(f"score 9 gate 9 head {sha(3)} critic claude-opus-5", self.text)
+        self.go("same", data | {"ci": {"passed": 2, "failed": 0, "running": 2, "not_started": 0}})
+        self.assertIn("<b>Wait until the running CI checks pass, then merge</b>", self.text)
         for more, want in (({"head": "abc"}, "40-character"), ({"score": 11}, "score is"), ({"ci": None}, "ci is missing"), ({"files": "2"}, "files is")):
             self.assertIn(want, " ".join(self.refused("same", data | more)["errors"]))
         self.assertIn("below this run", self.refused("same", data | {"gate": 10})["stop"])
