@@ -63,6 +63,7 @@ class MaskCatchesValues(unittest.TestCase):
         # Put together here, so that no scanner takes this file for a leak.
         x = "A1b2C3d4E5"
         for key in ("ghp_" + x * 4, "gho_" + x * 4, "ghu_" + x * 4, "ghs_" + x * 4, "ghr_" + x * 4, "github_pat_" + x * 8, "glpat-" + x * 2,
+                    "glrt-" + x * 2, "gldt-" + x * 2, "glptt-" + x * 2, "GOCSPX-" + x * 2, "ya29." + x * 2, "xapp-" + "1-" + x,
                     "sk-ant-" + x * 4, "sk-proj-" + x * 4, "sk_" + "live_" + x * 2, "rk_" + "test_" + x * 2, "whsec_" + x * 3, "npm_" + x * 3 + "a1b2c3",
                     "AIza" + x * 3 + "a1b2c", "AKIA" + "ABCD2345" * 2, "ASIA" + "ABCD2345" * 2, "xoxb-" + x, "xoxe-" + x,
                     "SG." + x * 2 + "." + x * 4, "eyJ" + x + ".eyJ" + x + "." + x, "-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN " + "OPENSSH PRIVATE KEY-----"):
@@ -118,6 +119,7 @@ class MaskPassesTheCommentsShapes(unittest.TestCase):
             "Users in Asia and Malaysia see `npm_config_cache` and `npm_package_version`",
             "`sk_live_` and `github_pat_` are only prefixes, and `glpat-` is one too",
             "-----BEGIN CERTIFICATE-----",
+            "`AsiaPacificCustomerRegionList` is a name",
             "<!-- pr-critic:result v1 score 9 gate 9 head " + "3f0a8b1c" * 5 + " critic claude-opus-5 -->",
         ):
             with self.subTest(line=line):

@@ -459,7 +459,7 @@ def ci_row(s: dict, over: bool) -> str:
     if ci["not_started"]:
         return mark("warn", f"{ci['passed']} of {total} passed{still}{why}")
     if running:
-        return mark("wait", f"{ci['passed']} of {total} passed{still}")
+        return mark("wait", f"{ci['passed']} of {total} passed{still}{why}")
     return mark("ok", "Passed")
 
 

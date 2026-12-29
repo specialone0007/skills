@@ -22,4 +22,4 @@ A `same as <n>` run reports in three lines, the end-of-run report cut down to wh
 **Next:** merge after a human review.
 ```
 
-When CI failed on this PR, the verdict reads `not ready: CI failed` and the Next line is `the PR author looks at the failed check. PR Critic reports CI and never fixes it.`
+When CI failed on this PR, the verdict reads `not ready: CI failed` and the Next line is `the PR author looks at the failed check. PR Critic reports CI and never fixes it.` When a check still runs or never started, and none failed, the verdict reads `ready to merge once CI passes` and the Next line says what the comment's Next Step says.

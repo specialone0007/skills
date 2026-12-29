@@ -211,6 +211,12 @@ class TheOrdinaryRun(Case):
                 self.assertIn(row, self.text)
                 self.assertIn(step, self.text)
 
+    def test_the_row_names_the_check_that_still_runs(self) -> None:
+        self.start()
+        self.round(10)
+        self.end(ci={"passed": 1, "failed": 0, "running": 1, "not_started": 0, "why": "deploy waits for an approval"})
+        self.assertIn("1 of 2 passed, 1 still running, deploy waits for an approval", self.text)
+
     def test_a_failed_check_counts_more_than_a_running_one(self) -> None:
         self.start()
         self.round(10)
