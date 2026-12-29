@@ -85,7 +85,7 @@ awk '{ t=$0; sep="[=:]"; if (sub(/^[[:space:]]*#[[:space:]]*/,"",t)) sep="="; hi
     n=substr(t,RSTART,RLENGTH); v=substr(t,RSTART+RLENGTH); sub(/["'"'"']?[[:space:]]*[=:]$/,"",n); sub(/^[[:space:]]*/,"",v); sub(/[ \t]+#.*$/,"",v)
     hit = length(n) <= 60 && v !~ /^=+$/ && (v != "" || n ~ /^([A-Z][A-Z0-9_]*|[a-z][a-z0-9_-]*)$/) }
   if (hit) { f=(tolower(v) ~ /localhost|127\.0\.0\.1|example|change[-_]?me|replace|placeholder|dummy|todo|fixme|sample|test|fake|demo|xxx|your[-_]|<[^>]*>|\$\{|^$/) ? " placeholder=yes" : ""; print "line "FNR" "n" value_len="length(v) f }
-  else if (sep != "=" && t ~ /[^[:space:]]/) other++ } END { if (other) print other" more lines, not shown" }\'
+  else if (sep != "=" && t ~ /[^[:space:]]/) other++ } END { if (other) print other" more lines, not shown" }'
 ```
 
 A name counts in any case, before `=` or `:`, indented or commented out, since a real key is often only commented out. Lines that hold no name are only counted, never shown. Quotes count toward `value_len`. Paste every row as it is, with no verdict of your own: the critic decides each row by the rule in `references/critic-rules.md` § The Critic's Checklist, step 3.

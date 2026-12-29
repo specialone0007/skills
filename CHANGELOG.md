@@ -2,6 +2,12 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.2] - 2026-12-29
+
+### Fixed
+
+- `pr-critic`: the command that lists the names in a sample env file ended in a stray backslash. An agent that runs the checks by hand could get an error there on a strict `awk`.
+
 ## [0.5.1] - 2026-12-28
 
 ### Fixed
@@ -135,6 +141,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.5.2]: https://github.com/specialone0007/skills/releases/tag/v0.5.2
 [0.5.1]: https://github.com/specialone0007/skills/releases/tag/v0.5.1
 [0.5.0]: https://github.com/specialone0007/skills/releases/tag/v0.5.0
 [0.4.1]: https://github.com/specialone0007/skills/releases/tag/v0.4.1

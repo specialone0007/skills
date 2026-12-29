@@ -53,5 +53,19 @@ class TheKeyCheckRunsInAShell(unittest.TestCase):
         self.assertEqual(sorted(ran.stdout.split()), ["coded.bak", "deploy.old", "dos.bak", "flat.bak", "id_rsa_ci.json", "id_rsa_ci.ppk", "id_rsa_ci.yml", "inside.bak", "mark.asc", "service-accounts/prod.json", "windows.bak"])
 
 
+@unittest.skipUnless(shutil.which("sh") and shutil.which("awk"), "the checks need a POSIX sh and awk")
+class TheSampleCheckRunsInAShell(unittest.TestCase):
+    def test_it_prints_names_and_lengths_and_no_value(self) -> None:
+        command = next(x for x in fences(SECRETS.read_text(encoding="utf-8")) if x.startswith("awk '{ t=$0"))
+        # Some awks refuse a stray sign after the last brace, and the check then prints nothing.
+        self.assertTrue(command.endswith("}'"), command[-20:])
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "check.sh"
+            script.write_bytes(command.encode())
+            ran = subprocess.run([shutil.which("sh"), str(script)], input=b"API_KEY=abcdefghijkl\n# TOKEN=changeme\nplain\n", capture_output=True)
+        self.assertEqual(ran.stderr, b"")
+        self.assertEqual(ran.stdout.decode().splitlines(), ["line 1 API_KEY value_len=12", "line 2 TOKEN value_len=8 placeholder=yes", "1 more lines, not shown"])
+
+
 if __name__ == "__main__":
     unittest.main()
