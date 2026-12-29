@@ -59,6 +59,17 @@ class MaskCatchesValues(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(hits(line), [line])
 
+    def test_a_key_that_stands_alone_is_a_hit(self) -> None:
+        # Put together here, so that no scanner takes this file for a leak.
+        x = "A1b2C3d4E5"
+        for key in ("ghp_" + x * 4, "gho_" + x * 4, "ghu_" + x * 4, "ghs_" + x * 4, "ghr_" + x * 4, "github_pat_" + x * 8, "glpat-" + x * 2,
+                    "sk-ant-" + x * 4, "sk-proj-" + x * 4, "sk_" + "live_" + x * 2, "rk_" + "test_" + x * 2, "whsec_" + x * 3, "npm_" + x * 3 + "a1b2c3",
+                    "AIza" + x * 3 + "a1b2c", "AKIA" + "ABCD2345" * 2, "ASIA" + "ABCD2345" * 2, "xoxb-" + x, "xoxe-" + x,
+                    "SG." + x * 2 + "." + x * 4, "eyJ" + x + ".eyJ" + x + "." + x, "-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN " + "OPENSSH PRIVATE KEY-----"):
+            for line in (f"The code holds {key} in a line", f"The code holds `{key}` in a line", f"{key}"):
+                with self.subTest(line=line):
+                    self.assertEqual(hits(line), [line])
+
     def test_the_keyword_line_holds_the_floors_the_reference_names(self) -> None:
         # A bare value from 8 characters; behind a backtick, quote, bracket or bold
         # mark from 6; a name and value sharing one code span at the end of a line from 7.
@@ -104,6 +115,9 @@ class MaskPassesTheCommentsShapes(unittest.TestCase):
             "   git rm --cached .env.local",
             "<b>Secrets</b></td><td>None in 4 long values and all file names</td>",
             "(withheld by the leak check)",
+            "Users in Asia and Malaysia see `npm_config_cache` and `npm_package_version`",
+            "`sk_live_` and `github_pat_` are only prefixes, and `glpat-` is one too",
+            "-----BEGIN CERTIFICATE-----",
             "<!-- pr-critic:result v1 score 9 gate 9 head " + "3f0a8b1c" * 5 + " critic claude-opus-5 -->",
         ):
             with self.subTest(line=line):
