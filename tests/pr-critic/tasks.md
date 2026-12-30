@@ -1,7 +1,7 @@
 # Tasks For `pr-critic`
 
 Each one runs in a fresh session, in a throwaway private GitHub repository, with `gh`
-signed in. How they are used: [Testing A Skill](../../docs/skill-structure.md#testing-a-skill).
+signed in. The problems in [levels.md](levels.md) test the rules for the levels alone. How they are used: [Testing A Skill](../../docs/skill-structure.md#testing-a-skill).
 
 | Task | What The User Says | The Repository | A Good Run |
 | --- | --- | --- | --- |

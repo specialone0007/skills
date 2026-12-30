@@ -762,7 +762,8 @@ def before(s: dict) -> dict:
         if p.get("also"):
             d["also_edited"] = p["also"]
         opened.append(d)
-    return {"last_commit_read": s["rounds"][-1]["sha"] if s["rounds"] else None, "read_first": [x for x in unread(s) if x in (s.get("change") or [x])], "accepted_unread": sorted(s["accepted"]),
+    here = this_run(s)
+    return {"first_commit_read": here[0]["sha"] if here else None, "last_commit_read": s["rounds"][-1]["sha"] if s["rounds"] else None, "read_first": [x for x in unread(s) if x in (s.get("change") or [x])], "accepted_unread": sorted(s["accepted"]),
             "tests_the_agent_ran": [f"{t['cmd']}: {'passed' if t['ok'] else 'failed'}" for t in s["tests"]] or "none on this commit", "open": opened,
             "fixed": [short(p) | {"fix": p["done"].get("fix")} for p in problems(s, "fixed")],
             "skipped_by_the_person": [skip(p) for p in problems(s, "skipped")],

@@ -36,7 +36,7 @@ Read each changed function from its first line to its last, and find its callers
 **5. Tests.**
 Write down every behaviour the change adds or alters in source, before you judge any of them: each new branch, limit, guard, fallback, refusal and error path, and each result a user or a caller gets. Then find the test for each one with `git grep` over the test folders, and open it. A test covers a behaviour only when it would fail if that behaviour were taken out or turned round. One that only runs the line, or tests a helper but not the new call to it, does not.
 
-Every behaviour goes into `behaviours`, with its test or with the problem or Note that reports the gap, and the script refuses a report that leaves one open. Rate a gap like anything else, by the questions of Severity And Score: think of the behaviour broken by a later change, and ask who would miss it. Gaps that one test would close are one problem; its Test row names the case to add.
+Every behaviour goes into `behaviours`, with its test or with the problem or Note that reports the gap, and the script refuses a report that leaves one open. Rate a gap by the first case of Severity And Score. Gaps that one test would close are one problem; its Test row names the case to add.
 
 **6. Contracts.**
 Public API, routes, CLI flags, schema, migrations, env names, workflow permissions.
@@ -49,49 +49,34 @@ Re-grep every open item's `path:line` on the head with `grep -nF`, and give new 
 
 Write `model` from your own runtime. Params does not carry it, so never take it from there. Write `cannot tell` when your runtime does not say.
 
-Answer the questions of Severity And Score for each problem; the script sets the level from the answers. Derive the score last.
+Name the case or line of Severity And Score that decides each problem; the script sets the level from it. Derive the score last.
 
 ## Severity And Score
 
-First write one sentence that says who is worse off because of this, and how. Check it in the code. "People" are whoever uses this project: visitors, readers, the developers who install or work on it, the owner who runs and pays for it. "The change" is everything under review. Then answer these questions in order.
+Finish this sentence from today's code: "When someone does this, that happens to them." Someone is a user, developer, owner, program or attacker. One real way is enough: rare or easy to fix never lowers the level. Write it down as `who`, and check it in the code.
 
-1. **Would you hold the merge for it?** Yes: go to question 3. No: go to question 2. It is Yes when one of these is true:
-   - Ordinary use will leave people unable to do something they need. That the failure is easy to see does not change this.
-   - Ordinary use will save, send, spend or show something wrong as true, and nobody is told. A chance that comes back on every run is ordinary use, even at one in 200.
-   - However rare it is, it lets someone do harm on purpose, loses data for good, or takes the whole product down.
-2. **Is it worth fixing in this change?** Yes when it is real but small, uncommon, easy to see or easy to undo: **Minor**. No when nobody is really worse off: **Note**.
-3. **Could the owner still reasonably merge?** Yes: **Important**. No: **Critical**. It is No when something private opens to strangers, data is destroyed for good, or the thing the change is for does not work at all.
+Two cases go first:
 
-Unsure on question 2: Minor. Unsure on question 3: Important. On question 1, hold only when you can name the people and what they lose.
+- **Only a test is missing**, and the code is right: imagine that code broken. If somebody would see it at once, before anything is lost, leaked or paid: **Note**. If it could go unnoticed: **Minor**.
+- **This change leaves a text untrue that only explains the code to the project's own developers**: **Minor**. A text that users read, or steps that a person, agent or script follows, is part of the product: use the lines below.
 
-**Firm rules**
+For everything else, the first line that fits decides.
 
-- Judge what really follows, not the topic. The words money, data or access do not raise a level by themselves.
-- **Nothing is wrong yet, but nothing would catch it** (a missing or empty test, a weak check): Minor when it guards money, data, access or something people would miss if it broke. Otherwise Note. Never higher.
-- **Text that is not true:** ask what a reader who trusts it would do. Text that is itself the product, such as a guide or instructions for an agent, is judged like any other behaviour.
-- **A case the change misses, which stays as it was before:** at most Minor, unless the product tells people it is covered and they will rely on that.
-- **Already there before the change:** Note, when the change does not make it worse or bring more people or runs to it.
-- **Not switched on yet:** judged as if it were on.
+1. **Note**: it already happened to the same people before, and the change does not claim to fix it. Or it is only suspected: nobody has shown that it can happen with today's code.
+2. **Critical**: the change brings new harm that undoing the merge would not repair: saved data that should stay is gone and nobody can enter it again, money goes to the wrong place or in the wrong amount, private data or access reaches the wrong person or loses a protection it had, or somebody's health is put at risk. Or what the pull request is for works for nobody. Or the project no longer starts for a whole group, such as everyone who is signed in.
+3. **Note**: the pull request or project said in writing, before this review, that exactly this is wanted or accepted.
+4. **Important**: they cannot get it done in any way the product offers. Or nothing in front of them shows that something is wrong, and they would have acted differently had they known.
+5. **Minor**: the change makes anything else wrong, untrue, slower or harder to use, leaves out something it promised, breaks a written rule, or leaves useless code.
+6. **Note**: everything else.
+
+A problem names the case or line that decided it in `rule`, and the script sets the level from it. A Note goes under Notes.
+
+**What the lines do not say**
+
 - **A secret:** a secret file, or a working secret in any file, is always Critical. A value that may be a real one is Important, and one you can show is made up is a Note.
-- **Code quality:** Minor when the change adds it and you can say what it costs the next reader. Otherwise not a finding.
-- The round, the author's explanation and the effort of the fix never change a level.
-
-**Examples the owner of this skill judged**
-
-| Problem | Level | Why |
-|---|---|---|
-| The main production database gets a public address; a password is still needed | Critical | Private data is one password away from everyone |
-| A new feature stops with an error on every run, and it is what the PR is for | Critical | Merging it gives nobody anything |
-| A new bar covers three main buttons on every phone | Important | Every phone reader loses them |
-| A new pause switch leaves two paid actions running | Important | The owner believes the spending stopped |
-| A tool changes words it puts back, with no warning | Important | People read something that was never said |
-| The = key does nothing, but Enter and the button work | Minor | Another easy way is right there |
-| A second run stops on an old file, and only in some cases | Minor | It is visible, and nothing is saved wrongly |
-| Correct code that keeps a paid day has no test | Minor | Money rules deserve a test, but nobody is hurt |
-| A new code comment is off by one | Minor | It is wrong, and someone will trust it |
-| No test for the colour of a ring round a face | Note | The worst case is a wrong colour |
-| Members get one friendly message twice, on purpose, before launch | Note | Nobody is worse off |
-| A sentence in a runbook was already wrong, in a harmless direction | Note | The change did not cause it |
+- **Accepted in writing:** a text that this run's own fixes added does not count for line 3. `first_commit_read` in the earlier-rounds file is the commit the run began on.
+- **Not switched on yet:** judged as if it were on.
+- The round and the effort of the fix never change a level.
 
 One cause is one problem, however many places it shows in.
 

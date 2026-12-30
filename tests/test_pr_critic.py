@@ -37,9 +37,8 @@ def sha(n: int) -> str:
 
 
 def answers(severity: str) -> dict:
-    """What a critic answers for a problem of this level."""
-    hold = severity in ("Critical", "Important")
-    return {"who": "The people who upload files, they lose one", "hold": hold} | ({"owner_could_merge": severity == "Important"} if hold else {"worth_fixing": severity == "Minor"})
+    """What a critic says for a problem of this level that is no missing test."""
+    return {"who": "When people upload a file, they lose it", "rule": {"Critical": "lasting harm", "Important": "not told", "Minor": "anything else"}[severity]}
 
 
 def bug(title: str = "A cancelled upload is sent again", severity: str = "Important", **more) -> dict:
@@ -47,9 +46,9 @@ def bug(title: str = "A cancelled upload is sent again", severity: str = "Import
     return {"title": title, "kind": "bug", "path": "src/upload/queue.ts", "lines": "112-115", "rows": rows} | answers(severity) | more
 
 
-def missing_test(title: str = "No test covers the last retry", severity: str = "Minor") -> dict:
+def missing_test(title: str = "No test covers the last retry") -> dict:
     return {"title": title, "kind": "test", "path": "src/upload/retry.ts", "lines": "61",
-            "rows": {"Not Tested": "The third retry", "Impact": "A later change could retry forever", "Test": "A server that always fails"}} | answers(severity)
+            "rows": {"Not Tested": "The third retry", "Impact": "A later change could retry forever", "Test": "A server that always fails"}} | {"who": "When a later change breaks it, an upload is retried forever", "rule": "missing test"}
 
 
 def fixed(n: int) -> dict:
@@ -602,11 +601,10 @@ class TheEndings(Case):
                 self.assertIn("Add <code>.env.local</code> to `.gitignore`", self.text)
 
     def test_a_key_a_push_would_still_send_is_never_fixed_on_top(self) -> None:
-        for maybe, score in ((False, 5), (True, 7)):
-            with self.subTest(maybe=maybe):
+        for rule, score in (("lasting harm", 5), ("possible key", 7)):
+            with self.subTest(rule=rule):
                 (self.dir / "state.json").unlink(missing_ok=True)
-                key = bug(title="A live key is in the code", path="src/a.py", lines="3") | {"key": True, "hold": True, "owner_could_merge": maybe}
-                key.pop("worth_fixing", None)
+                key = bug(title="A live key is in the code", path="src/a.py", lines="3") | {"key": True, "rule": rule}
                 self.local(paths=["src/a.py"])
                 self.start()
                 out = self.round(10, [key])
@@ -631,14 +629,12 @@ class TheEndings(Case):
                 self.assertEqual(self.round(10, checked=[gone])["ending"], "passed")
 
     def test_a_key_that_is_already_pushed_is_an_ordinary_critical(self) -> None:
-        key = bug(path="src/a.py", lines="3") | {"key": True, "hold": True, "owner_could_merge": False}
-        key.pop("worth_fixing", None)
+        key = bug(path="src/a.py", lines="3") | {"key": True, "rule": "lasting harm"}
         self.start()
         self.assertEqual(self.round(5, [key])["next"], "fix")
 
     def test_what_looked_like_a_key_can_be_dropped(self) -> None:
-        key = bug(path="src/a.py", lines="3") | {"key": True, "hold": True, "owner_could_merge": True}
-        key.pop("worth_fixing", None)
+        key = bug(path="src/a.py", lines="3") | {"key": True, "rule": "possible key"}
         self.local(paths=["src/a.py"])
         self.start()
         self.round(5, [key])
@@ -680,7 +676,7 @@ class TheEndings(Case):
         self.assertIn("in another file is a bug", " ".join(errors))
         errors = self.refused("round", findings(9, [{"kind": "bug", "path": "a.py"}]), "findings-r1.json")["errors"]
         self.assertIn("problems entry 1, title is missing.", errors)
-        self.assertIn("problems entry 1, hold is missing: would you hold the merge for it, true or false?", errors)
+        self.assertTrue(any(e.startswith("problems entry 1, rule is missing") for e in errors), errors)
 
     def test_a_file_that_was_not_read(self) -> None:
         self.start()
@@ -1461,18 +1457,30 @@ class TheGroundOfTheRun(Case):
         out = self.fix(1, 2)
         self.assertIn("while it sends", json.loads(Path(out["before"]).read_text(encoding="utf-8"))["open"][0]["cases_the_agent_covered"])
 
-    def test_the_answers_set_the_level(self) -> None:
+    def test_the_rule_sets_the_level(self) -> None:
         self.start()
-        self.round(5, [bug(severity=v) for v in ("Critical", "Important", "Minor")])
-        self.assertEqual([self.problem(n)["severity"] for n in (1, 2, 3)], ["Critical", "Important", "Minor"])
-        errors = self.refused_answers(who=None), self.refused_answers(owner_could_merge=None), self.refused_answers(hold=False), self.refused_answers(hold=False, owner_could_merge=False)
-        for error, want in zip(errors, ("who is missing", "owner_could_merge is missing", "worth_fixing is missing", "Answer the questions again")):
-            self.assertIn(want, error)
+        named = [r for r in inputs.RULES if r not in ("possible key", "missing test", "developer text")]
+        text = {"title": "A comment is wrong", "kind": "other", "path": "src/a.py", "lines": "3", "rows": {"Impact": "It misleads", "Fix": "Correct it"}}
+        self.round(5, [*(bug(rule=r) for r in named), missing_test(), text | {"who": "When a developer reads it, they believe it", "rule": "developer text"}])
+        self.assertEqual([self.problem(n)["severity"] for n in range(1, 8)], ["Critical", "Critical", "Important", "Important", "Minor", "Minor", "Minor"])
+        for more, want in (({"who": None}, "who is missing"), ({"rule": None}, "rule is missing"), ({"rule": "missing test"}, "of the kind test"),
+                           ({"rule": "developer text"}, "only for the kind other"), ({"rule": "possible key"}, "with key true"), ({"kind": "test"}, "of the kind test")):
+            with self.subTest(want=want, more=more):
+                self.assertIn(want, self.refused_answers(**more))
+
+    def test_the_rules_are_the_ones_the_critic_reads(self) -> None:
+        shown = re.findall(r"^  \| `([a-z ]+)` \|.*\| (\w+) \|$", (SKILL / "references" / "findings.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual({rule: v for rule, v in shown if rule != "rule"}, inputs.RULES)
+
+    def test_a_later_critic_learns_where_the_run_began(self) -> None:
+        self.start()
+        self.round(7, [bug(), missing_test()])
+        self.assertEqual(json.loads(Path(self.fix(1, 2)["before"]).read_text(encoding="utf-8"))["first_commit_read"], sha(1))
 
     def refused_answers(self, **more) -> str:
         self.dir.joinpath("state.json").unlink()
         self.start()
-        return self.refused("round", findings(7, [bug(**more)]), "findings-r1.json")["errors"][0]
+        return "\n".join(self.refused("round", findings(7, [bug(**more)]), "findings-r1.json")["errors"])
 
 
 class WhatItRefuses(Case):
@@ -1484,8 +1492,8 @@ class WhatItRefuses(Case):
         for data, want in (
             (findings(problems=[bug(rows={"When": "x"})]), "the Impact row is missing"),
             (findings(problems=[bug(lines="fifty")]), 'lines is "57"'),
-            (findings(problems=[bug(hold="yes")]), "hold is true or false"),
-            (findings(problems=[bug(severity="Note")]), "list it under notes"),
+            (findings(problems=[bug(rule="serious")]), 'rule is "lasting harm"'),
+            (findings(problems=[bug(rule=None)]), "list it under notes"),
             (findings(problems=[bug() | {"severity": "Critical"}]), '"severity" is not a key here'),
             (findings(problems=[bug(path="config.yml", diff="+a")]), "a diff is only for a source file"),
             (findings(problems=[bug(diff="\n".join("+a" for _ in range(17)))]), "at most 16 lines"),
@@ -1522,7 +1530,7 @@ class WhatItRefuses(Case):
             (good | {"checked": {"n": 1}}, "checked is a list"), (good | {"score": True}, "score is a whole number"),
             (good | {"score": "10"}, "score is a whole number"), (findings(problems=[bug(path="C:" + "/app/a.ts")]), "a path from the repository root"),
             (findings(problems=[bug(path="/etc/a.ts")]), "a path from the repository root"), (findings(problems=[bug(auther_only="x")]), '"auther_only" is not a key'),
-            (findings(problems=[missing_test(severity="Important")]), "a missing test never holds the merge"),
+            (findings(problems=[missing_test() | {"rule": "not told"}]), "of the kind test"),
             (good | {"notes_gone": ["N4"]}, "there is no Note N4"), (good | {"checks": good["checks"] + [{"name": "<b>x</b>", "state": "ok", "text": "a"}]}, "a short name"),
         ):
             with self.subTest(want=want):

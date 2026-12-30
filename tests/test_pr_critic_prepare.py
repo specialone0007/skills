@@ -737,8 +737,8 @@ class NothingLeaksWithAPush(Repo):
 
     def key(self, path: str = "src/a.py", lines: str = "1", **more) -> dict:
         rows = {"When": "Always", "Impact": "Anyone can use it", "Cause": "It is in the code", "Fix": "Read it from the environment"}
-        return {"kind": "bug", "title": "A live credential is in the code", "path": path, "lines": lines, "key": True, "who": "The owner pays for it", "hold": True,
-                "owner_could_merge": False, "rows": rows} | more
+        return {"kind": "bug", "title": "A live credential is in the code", "path": path, "lines": lines, "key": True, "who": "When anyone reads it, the owner pays for it", "rule": "lasting harm",
+                "rows": rows} | more
 
     GONE = {"n": 1, "now": "fixed", "seen": "src/a.py deleted", "fix": "It is out", "result": "No commit holds it"}
 
