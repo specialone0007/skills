@@ -216,7 +216,7 @@ def check_answers(errors: list[str], where: str, x: dict, kind: str) -> bool:
     was, rule = len(errors), x.get("rule")
     if not x.get("who"):
         errors.append(f"{where}, who is missing: one sentence on what someone does, and what happens to them because of this.")
-    if rule is None:
+    if not rule:
         errors.append(f"{where}, rule is missing: name what decided in Severity And Score, {JUDGED['rule?'].say}. "
                       "When a Note line decided, it is no problem: list it under notes.")
     elif (rule == "missing test") != (kind == "test"):
@@ -278,7 +278,9 @@ def check_verdict(errors: list[str], c: dict, p: dict, s: dict) -> None:
     if c.get("rows"):
         check_rows(errors, where, c["rows"], p["kind"])
     check_diff(errors, where, c.get("diff"), c.get("path") or p.get("path"))
-    if moves(c, p) and check_answers(errors, where, c | {"key": p.get("key")}, p["kind"]):
+    # a problem that version 0.5.3 or an older one listed does not say whether it is a key
+    is_key = p["key"] if "key" in p else p["kind"] == "bug" and c.get("rule") == "possible key"
+    if moves(c, p) and check_answers(errors, where, c | {"key": is_key}, p["kind"]):
         if LEVELS.index(level(c).lower()) > LEVELS.index(p["severity"].lower()) and not c.get("why"):
             errors.append(f"{where}: a lower severity needs why, shown to the people who read the comment.")
 
@@ -290,7 +292,7 @@ def no_value(errors: list[str], where: str, x: dict, s: dict) -> None:
 
 def moves(c: dict, p: dict) -> bool:
     """A verdict that names a rule again, on a problem whose level the rule decides."""
-    return c.get("rule") is not None and c["now"] in OPEN_WORDS and p["kind"] not in ("secret", "steering")
+    return bool(c.get("rule")) and c["now"] in OPEN_WORDS and p["kind"] not in ("secret", "steering")
 
 
 def proved(p: dict) -> bool:

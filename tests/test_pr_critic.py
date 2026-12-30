@@ -647,6 +647,23 @@ class TheEndings(Case):
                 self.assertIn('the rule of a key is "lasting harm" or "possible key"', errors[0])
                 self.assertEqual(self.round(7, checked=[rated(1, "possible key")])["score"], 7)
                 self.assertEqual(self.problem(1)["severity"], "Important")
+        # one that version 0.5.3 listed, which kept no mark
+        for listed, kind in ((bug(path="src/a.py", lines="3"), "bug"), (bug(kind="other"), "other")):
+            with self.subTest(kind=kind):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.start()
+                self.round(7, [listed])
+                state = json.loads((self.dir / "state.json").read_text(encoding="utf-8"))
+                del state["problems"][0]["key"]
+                (self.dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
+                self.fix(1)
+                if kind == "other":
+                    self.assertIn("with key true", self.refused("round", findings(7, checked=[rated(1, "possible key")]), "findings-r2.json")["errors"][0])
+                else:
+                    self.round(5, checked=[rated(1, "lasting harm")])
+                    self.fix(1)
+                    self.round(7, checked=[rated(1, "possible key")])
+                    self.assertTrue(self.problem(1)["key"])
         # one that was found before it was pushed
         (self.dir / "state.json").unlink()
         self.local(paths=["src/a.py"])
@@ -1490,11 +1507,18 @@ class TheGroundOfTheRun(Case):
         text = {"title": "A comment is wrong", "kind": "other", "path": "src/a.py", "lines": "3", "rows": {"Impact": "It misleads", "Fix": "Correct it"}}
         self.round(5, [*(bug(rule=r) for r in named), missing_test(), text | {"who": "When a developer reads it, they believe it", "rule": "developer text"}])
         self.assertEqual([self.problem(n)["severity"] for n in range(1, 8)], ["Critical", "Critical", "Important", "Important", "Minor", "Minor", "Minor"])
-        for more, want in (({"who": None}, "who is missing"), ({"rule": None}, "rule is missing"), ({"rule": "missing test"}, "of the kind test"),
+        for more, want in (({"who": None}, "who is missing"), ({"rule": None}, "rule is missing"), ({"rule": ""}, "rule is missing"), ({"rule": "", "kind": "other"}, "rule is missing"), ({"rule": "missing test"}, "of the kind test"),
                            ({"rule": "developer text"}, "only for the kind other"), ({"rule": "possible key"}, "with key true"), ({"kind": "test"}, "of the kind test"),
                            *(({"key": True, "rule": r}, 'the rule of a key is "lasting harm" or "possible key"') for r in ("cannot do it", "not told", "anything else"))):
             with self.subTest(want=want, more=more):
                 self.assertIn(want, self.refused_answers(**more))
+
+    def test_an_empty_rule_in_a_verdict_leaves_the_level_alone(self) -> None:
+        self.start()
+        self.round(7, [bug()])
+        self.fix(1)
+        self.round(7, checked=[{"n": 1, "now": "not fixed", "why": "It is still sent", "rule": ""}])
+        self.assertEqual(self.problem(1)["severity"], "Important")
 
     def test_the_rules_are_the_ones_the_critic_reads(self) -> None:
         shown = re.findall(r"^  \| `([a-z ]+)` \|.*\| (\w+) \|$", (SKILL / "references" / "findings.md").read_text(encoding="utf-8"), re.M)

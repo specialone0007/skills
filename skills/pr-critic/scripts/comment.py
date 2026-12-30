@@ -896,6 +896,8 @@ def settle(s: dict, c: dict, k: int, head: str) -> None:
     if inputs.moves(c, p):
         new = inputs.level(c)
         p["who"] = c["who"]
+        if c["rule"] == "possible key":
+            p["key"] = True  # one that version 0.5.3 listed had no mark; any other rule leaves it open
         if new != p["severity"]:
             lower = LEVELS.index(new.lower()) > LEVELS.index(p["severity"].lower())
             p |= {"severity": new, "lowered": f"Was {p['severity']}, now {new}: {why}" if lower else ""}
