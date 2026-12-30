@@ -932,7 +932,7 @@ def settle(s: dict, c: dict, k: int, head: str) -> None:
         p["author"] = THREE
 
 
-PUSHED_KEY = {"title": "Key or password in the code", "kind": "bug", "inside": False, "rows": {
+PUSHED_KEY = {"title": "Key or password in the code", "kind": "bug", "key": True, "inside": False, "rows": {
     "When": "Anyone who can read the repository opens the file or its history", "Impact": "They can use the key",
     "Cause": "It is written in the code, and the commit that holds it is pushed",
     "Fix": "Replace the key at the service that gave it out, then read the new one from the environment"}}
@@ -954,7 +954,7 @@ def add_problem(s: dict, p: dict, k: int, head: str) -> None:
     elif kind == "secret":  # whatever else was written about it could hold what is in it
         p = {"title": f"Secret file in the {s['what']}", "path": p["path"]}
     s["problems"].append({
-        "n": s["next_n"], "title": p["title"], "severity": level, "kind": kind, "inside": inside, "public": bool(at.get("public")), "seen": [at["seen"]] if kind == "secret" and at.get("seen") else [],
+        "n": s["next_n"], "title": p["title"], "severity": level, "kind": kind, "key": bool(p.get("key")), "inside": inside, "public": bool(at.get("public")), "seen": [at["seen"]] if kind == "secret" and at.get("seen") else [],
         "who": p.get("who") or "",
         "path": p.get("path") or None, "lines": safe_lines(p.get("path"), p.get("lines")), "place": p.get("place"), "sha": head,
         "rows": p.get("rows") or {}, "diff": p.get("diff") or "", "state": "open", "fails": [], "found": {"run": s["run"], "k": k},

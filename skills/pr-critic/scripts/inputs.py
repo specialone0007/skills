@@ -90,6 +90,7 @@ RULES = {  # what can decide in Severity And Score, and the level it gives; a No
     "lasting harm": "Critical", "works for nobody": "Critical", "cannot do it": "Important", "not told": "Important", "possible key": "Important",
     "anything else": "Minor", "missing test": "Minor", "developer text": "Minor",
 }
+KEY_RULES = ("lasting harm", "possible key")  # a key or a password that works, and one that only may
 JUDGED = {"who?": SHORT, "rule?": one_of(*RULES)}
 
 # --- the shape of every input; `key?` may be left out, null or empty ----------
@@ -224,6 +225,8 @@ def check_answers(errors: list[str], where: str, x: dict, kind: str) -> bool:
         errors.append(f'{where}: "developer text" is only for the kind other.')
     elif rule == "possible key" and not x.get("key"):
         errors.append(f'{where}: "possible key" is only for a value that may be a real key or password, with key true.')
+    elif x.get("key") and rule not in KEY_RULES:
+        errors.append(f"{where}: the rule of a key is {one_of(*KEY_RULES).say}.")
     return len(errors) == was
 
 
@@ -372,8 +375,8 @@ def check_findings(d: dict, s: dict) -> list[str]:
             if p["kind"] == "secret" and p.get("lines") and p.get("path") not in s["secret_files"]:
                 e.append(f"{where}: secret is for a whole file that holds secrets. A key or password written in another file is a bug, without its value: "
                          "key is true, and rule is \"lasting harm\" when it works, \"possible key\" when it only may be real.")
-            if p.get("key") and not (p["kind"] == "bug" and p.get("path") and p.get("lines") and p.get("rule") in (None, "lasting harm", "possible key")):
-                e.append(f'{where}: a key is a bug with path, lines and the rule "lasting harm" or "possible key".')
+            if p.get("key") and not (p["kind"] == "bug" and p.get("path") and p.get("lines")):
+                e.append(f"{where}: a key is a bug with path and lines.")
             elif p.get("key"):
                 no_value(e, where, p, s)
             if p["kind"] not in ("secret", "steering"):

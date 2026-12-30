@@ -633,6 +633,33 @@ class TheEndings(Case):
         self.start()
         self.assertEqual(self.round(5, [key])["next"], "fix")
 
+    def test_a_listed_key_can_be_rated_again_but_only_as_a_key(self) -> None:
+        def rated(n: int, rule: str) -> dict:
+            return {"n": n, "now": "not fixed", "who": "When somebody reads the code, they may get in", "rule": rule, "why": "It may be a sample"}
+
+        for first in inputs.KEY_RULES:
+            with self.subTest(first=first):
+                (self.dir / "state.json").unlink(missing_ok=True)
+                self.start()
+                self.round(5, [bug(path="src/a.py", lines="3") | {"key": True, "rule": first}])
+                self.fix(1)
+                errors = self.refused("round", findings(9, checked=[rated(1, "anything else")]), "findings-r2.json")["errors"]
+                self.assertIn('the rule of a key is "lasting harm" or "possible key"', errors[0])
+                self.assertEqual(self.round(7, checked=[rated(1, "possible key")])["score"], 7)
+                self.assertEqual(self.problem(1)["severity"], "Important")
+        # one that was found before it was pushed
+        (self.dir / "state.json").unlink()
+        self.local(paths=["src/a.py"])
+        self.start()
+        self.round(5, [bug(path="src/a.py", lines="3") | {"key": True, "rule": "lasting harm"}])
+        self.local(2, public=[1])
+        self.start(head=2)
+        self.round(5, checked=[{"n": 1, "now": "open"}])
+        self.local(3)
+        self.fix(1)
+        self.round(7, checked=[rated(1, "possible key")])
+        self.assertEqual((self.problem(1)["kind"], self.problem(1)["severity"]), ("bug", "Important"))
+
     def test_what_looked_like_a_key_can_be_dropped(self) -> None:
         key = bug(path="src/a.py", lines="3") | {"key": True, "rule": "possible key"}
         self.local(paths=["src/a.py"])
@@ -1464,7 +1491,8 @@ class TheGroundOfTheRun(Case):
         self.round(5, [*(bug(rule=r) for r in named), missing_test(), text | {"who": "When a developer reads it, they believe it", "rule": "developer text"}])
         self.assertEqual([self.problem(n)["severity"] for n in range(1, 8)], ["Critical", "Critical", "Important", "Important", "Minor", "Minor", "Minor"])
         for more, want in (({"who": None}, "who is missing"), ({"rule": None}, "rule is missing"), ({"rule": "missing test"}, "of the kind test"),
-                           ({"rule": "developer text"}, "only for the kind other"), ({"rule": "possible key"}, "with key true"), ({"kind": "test"}, "of the kind test")):
+                           ({"rule": "developer text"}, "only for the kind other"), ({"rule": "possible key"}, "with key true"), ({"kind": "test"}, "of the kind test"),
+                           *(({"key": True, "rule": r}, 'the rule of a key is "lasting harm" or "possible key"') for r in ("cannot do it", "not told", "anything else"))):
             with self.subTest(want=want, more=more):
                 self.assertIn(want, self.refused_answers(**more))
 
@@ -1475,7 +1503,15 @@ class TheGroundOfTheRun(Case):
     def test_a_later_critic_learns_where_the_run_began(self) -> None:
         self.start()
         self.round(7, [bug(), missing_test()])
-        self.assertEqual(json.loads(Path(self.fix(1, 2)["before"]).read_text(encoding="utf-8"))["first_commit_read"], sha(1))
+        self.assertEqual(self.first_commit(1, 2), sha(1))
+        self.round(9, checked=[fixed(1), {"n": 2, "now": "not fixed", "why": "It still passes"}])
+        self.assertEqual(self.first_commit(2), sha(1))
+        self.start(head=4)  # the next run on the same PR
+        self.round(9, checked=[{"n": 2, "now": "open"}])
+        self.assertEqual(self.first_commit(2), sha(4))
+
+    def first_commit(self, *numbers: int) -> str:
+        return json.loads(Path(self.fix(*numbers)["before"]).read_text(encoding="utf-8"))["first_commit_read"]
 
     def refused_answers(self, **more) -> str:
         self.dir.joinpath("state.json").unlink()

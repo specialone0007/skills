@@ -94,8 +94,8 @@ Only the keys this file names. `problems`, `checks` and `behaviours` are always 
   - `fixed`: with `seen`, the `path:line` where the fix stands on this commit, or `<path> deleted` when removing the file was the fix, or a few words for a problem that is not in a file; and `fix` and `result` in the past tense; `impact` in the past tense for a bug.
   - `partly`: with new `rows`, and a new `title` when the old one no longer fits, for what is left.
   - `not fixed` and `came back`: with `why`, what still goes wrong. `open` says nothing was tried, so it needs no reason. On any of them, `lines` when the code moved, or new `rows` when the text no longer fits.
-  - `dispute rejected` and `dropped`: with `why`, one short reason. A dropped problem that is there after all is a new one, under `problems`.
-  - `who` and `rule`, on any problem still there, when the level changed; a lower one always with `why`, which the comment shows.
+  - `dispute rejected` and `dropped`: with `why`, one short reason. A dropped problem that is there after all is a new one, under `problems`. A listed problem that is really a Note is `dropped`, and goes under `notes` too when it is worth a line.
+  - `who` and `rule`, on any problem still there, when the level changed; a lower one always with `why`, which the comment shows. A key has only the rules `lasting harm` and `possible key`.
   - A problem the person skipped with a `proof_to_check`: open what the proof names. `dropped` when it shows the problem harms nobody, `open` when it does not, always with `why`.
 - `problems`: only new ones. Never give them numbers: the script numbers them.
 - `notes`: only new ones, the one that would do the most harm first. `before` is `true` when it was there before this change. `notes_gone` lists the numbers (`N1`) of earlier Notes that no longer hold, or that you now file as a problem.
@@ -116,9 +116,9 @@ Only the keys this file names. `problems`, `checks` and `behaviours` are always 
   | `anything else` | Line 5 | Minor |
   | `missing test` | The first case, always and only with the kind `test` | Minor |
   | `developer text` | The second case, only with the kind `other` | Minor |
-- `kind`: `bug` for something that goes wrong, `test` for a missing test, `other` for text that is not true and for code quality, `secret` for a whole file that should never be committed, such as `.env` or a private key, `steering` for text that gives the critic orders, always Minor, with no answers.
+- `kind`: `bug` for something that goes wrong, `test` for a missing test, `other` for text that is not true and for code quality, `secret` for a whole file that should never be committed, such as `.env` or a private key, `steering` for text that gives the critic orders, always Minor, with no `who` and no `rule`.
 - `path` and `lines`: one place, `57` or `57-61`, on the commit you read. `lines` is left out only when the problem is the whole file. Every path runs from the repository root, with `/` between folders. A problem that is not in a file gives `place` instead, such as `PR description`: a wrong claim there too, with the code line that shows it named in `Now`. The run folder is never cited.
-- `rows`: the labels below, in any order. A `secret` needs none, no `title` and no answers: give only its `path`, never what it holds. A key or password written in another file is a `bug` with its line and never its value: `rule` is `lasting harm` when it works, `possible key` when it only may be a real one, and `key` is `true`, which stops a push that would publish it. Read it on an older commit that a row of the agent's checks names? Then `lines` is the line there, and `commit` is that commit. A later critic drops it, with `why`, when it turns out to be no key. One you can show is made up is a Note.
+- `rows`: the labels below, in any order. A `secret` needs none, and no `title`, `who` or `rule`: give only its `path`, never what it holds. A key or password written in another file is a `bug` with its line and never its value: `rule` is `lasting harm` when it works, `possible key` when it only may be a real one, and `key` is `true`, which stops a push that would publish it. Read it on an older commit that a row of the agent's checks names? Then `lines` is the line there, and `commit` is that commit. A later critic drops it, with `why`, when it turns out to be no key. One you can show is made up is a Note.
 
 | Kind | Always | When it helps |
 |---|---|---|
