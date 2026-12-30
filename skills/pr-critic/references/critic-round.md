@@ -39,7 +39,7 @@ A model below what `on <model>` asked for, but not below your own, is a request 
 
 ## 5. Merge And Post
 
-Run the script's `round` on `findings-r<k>.json`. It checks the findings, numbers the new problems, moves the checked ones, sets each level from the critic's answers, works out the score the rules allow, and decides what comes next: step 7, in `references/ending.md`, says how. A refusal, also the one that names the files a critic left unread, goes back to the critic, as `references/scripts.md` says. It answers `next`:
+Run the script's `round` on `findings-r<k>.json`. It checks the findings, numbers the new problems, moves the checked ones, sets each level from the rule the critic names, works out the score the rules allow, and decides what comes next: step 7, in `references/ending.md`, says how. A refusal, also the one that names the files a critic left unread, goes back to the critic, as `references/scripts.md` says. It answers `next`:
 
 - `fix`: post the file it wrote. The comment already says the agent is fixing, since a fix step follows.
 - `wait`, in `manual` mode: `references/manual.md` runs instead, from the waiting edit on.

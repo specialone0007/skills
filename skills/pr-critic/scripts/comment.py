@@ -762,7 +762,8 @@ def before(s: dict) -> dict:
         if p.get("also"):
             d["also_edited"] = p["also"]
         opened.append(d)
-    return {"last_commit_read": s["rounds"][-1]["sha"] if s["rounds"] else None, "read_first": [x for x in unread(s) if x in (s.get("change") or [x])], "accepted_unread": sorted(s["accepted"]),
+    here = this_run(s)
+    return {"first_commit_read": here[0]["sha"] if here else None, "last_commit_read": s["rounds"][-1]["sha"] if s["rounds"] else None, "read_first": [x for x in unread(s) if x in (s.get("change") or [x])], "accepted_unread": sorted(s["accepted"]),
             "tests_the_agent_ran": [f"{t['cmd']}: {'passed' if t['ok'] else 'failed'}" for t in s["tests"]] or "none on this commit", "open": opened,
             "fixed": [short(p) | {"fix": p["done"].get("fix")} for p in problems(s, "fixed")],
             "skipped_by_the_person": [skip(p) for p in problems(s, "skipped")],
@@ -895,6 +896,8 @@ def settle(s: dict, c: dict, k: int, head: str) -> None:
     if inputs.moves(c, p):
         new = inputs.level(c)
         p["who"] = c["who"]
+        if c["rule"] == "possible key":
+            p["key"] = True  # one that version 0.5.3 listed had no mark; any other rule leaves it open
         if new != p["severity"]:
             lower = LEVELS.index(new.lower()) > LEVELS.index(p["severity"].lower())
             p |= {"severity": new, "lowered": f"Was {p['severity']}, now {new}: {why}" if lower else ""}
@@ -931,7 +934,7 @@ def settle(s: dict, c: dict, k: int, head: str) -> None:
         p["author"] = THREE
 
 
-PUSHED_KEY = {"title": "Key or password in the code", "kind": "bug", "inside": False, "rows": {
+PUSHED_KEY = {"title": "Key or password in the code", "kind": "bug", "key": True, "inside": False, "rows": {
     "When": "Anyone who can read the repository opens the file or its history", "Impact": "They can use the key",
     "Cause": "It is written in the code, and the commit that holds it is pushed",
     "Fix": "Replace the key at the service that gave it out, then read the new one from the environment"}}
@@ -953,7 +956,7 @@ def add_problem(s: dict, p: dict, k: int, head: str) -> None:
     elif kind == "secret":  # whatever else was written about it could hold what is in it
         p = {"title": f"Secret file in the {s['what']}", "path": p["path"]}
     s["problems"].append({
-        "n": s["next_n"], "title": p["title"], "severity": level, "kind": kind, "inside": inside, "public": bool(at.get("public")), "seen": [at["seen"]] if kind == "secret" and at.get("seen") else [],
+        "n": s["next_n"], "title": p["title"], "severity": level, "kind": kind, "key": bool(p.get("key")), "inside": inside, "public": bool(at.get("public")), "seen": [at["seen"]] if kind == "secret" and at.get("seen") else [],
         "who": p.get("who") or "",
         "path": p.get("path") or None, "lines": safe_lines(p.get("path"), p.get("lines")), "place": p.get("place"), "sha": head,
         "rows": p.get("rows") or {}, "diff": p.get("diff") or "", "state": "open", "fails": [], "found": {"run": s["run"], "k": k},

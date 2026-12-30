@@ -36,9 +36,9 @@ One comment on the pull request. It is posted when the run starts, also with `re
 
 | Level | What It Means | Highest Score While One Is Open |
 | --- | --- | --- |
-| Critical | Do not merge | 5 |
-| Important | Fix it before the merge | 7 |
-| Minor | Real, but small | 9, or 8 with three or more |
+| Critical | Undoing the merge would not repair the harm, or the change does not work at all | 5 |
+| Important | People cannot do something, or are not told that something is wrong | 7 |
+| Minor | Anything else the change makes worse, or a missing test for a mistake that could go unnoticed | 9, or 8 with three or more |
 | Note | Good to know, and not fixed | 10 |
 
 ## What You Can Type

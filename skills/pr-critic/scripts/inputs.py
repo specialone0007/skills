@@ -86,7 +86,12 @@ ASKED = {"model": text(80), "why": SHORT}
 CI = {"passed": COUNT, "failed": COUNT, "running?": COUNT, "not_started": COUNT, "why?": SHORT}
 TESTS = [{"cmd": SHORT, "ok": FLAG}]
 SPOT = {"path?": PATH, "lines?": LINES, "place?": SHORT}
-QUESTIONS = {"who?": SHORT, "hold?": FLAG, "worth_fixing?": FLAG, "owner_could_merge?": FLAG}  # Severity And Score asks them
+RULES = {  # what can decide in Severity And Score, and the level it gives; a Note names none
+    "lasting harm": "Critical", "works for nobody": "Critical", "cannot do it": "Important", "not told": "Important", "possible key": "Important",
+    "anything else": "Minor", "missing test": "Minor", "developer text": "Minor",
+}
+KEY_RULES = ("lasting harm", "possible key")  # a key or a password that works, and one that only may
+JUDGED = {"who?": SHORT, "rule?": one_of(*RULES)}
 
 # --- the shape of every input; `key?` may be left out, null or empty ----------
 
@@ -120,11 +125,11 @@ COMMIT = words(r"[0-9a-f]{7,40}", "a commit sha")
 NOTE = {"title": text(TITLE_MAX), "rows": LABELS, "before?": FLAG, **SPOT}
 PROBLEM = {
     "title?": text(TITLE_MAX), "kind": one_of("bug", "test", "other", "secret", "steering"), "rows?": LABELS,
-    "diff?": text(20000), "author_only?": PATH, "key?": FLAG, "commit?": COMMIT, **QUESTIONS, **SPOT,
+    "diff?": text(20000), "author_only?": PATH, "key?": FLAG, "commit?": COMMIT, **JUDGED, **SPOT,
 }
 VERDICT = {
     "n": NUMBER, "now": one_of("fixed", "dropped", *OPEN_WORDS), "seen?": SHORT, "impact?": SHORT, "fix?": SHORT, "result?": SHORT, "why?": SHORT,
-    "title?": text(TITLE_MAX), "rows?": LABELS, "diff?": text(20000), "path?": PATH, "lines?": LINES, "commit?": COMMIT, **QUESTIONS,
+    "title?": text(TITLE_MAX), "rows?": LABELS, "diff?": text(20000), "path?": PATH, "lines?": LINES, "commit?": COMMIT, **JUDGED,
 }
 BEHAVIOUR = {"what": SHORT, "path": PATH, "lines?": LINES, "test?": SHORT, "reported?": SHORT}
 FINDINGS = {
@@ -202,27 +207,26 @@ MUST = {"test": ("Not Tested", "Impact", "Test"), "note": (), "secret": (), "bug
 
 
 def level(x: dict) -> str:
-    """The severity that follows from the critic's answers. The critic never names one itself."""
-    if x.get("hold"):
-        return "Important" if x.get("owner_could_merge") else "Critical"
-    return "Minor" if x.get("worth_fixing") else "Note"
+    """The severity that follows from the rule the critic names. The critic never names one itself."""
+    return RULES[x["rule"]]
 
 
 def check_answers(errors: list[str], where: str, x: dict, kind: str) -> bool:
-    """Whether the questions are answered in a way that gives a level a problem can have."""
-    was, hold = len(errors), x.get("hold")
+    """Whether the problem names a rule that a problem of its kind can have."""
+    was, rule = len(errors), x.get("rule")
     if not x.get("who"):
-        errors.append(f"{where}, who is missing: one sentence on who is worse off because of this, and how.")
-    if hold is None:
-        errors.append(f"{where}, hold is missing: would you hold the merge for it, true or false?")
-    elif hold and x.get("owner_could_merge") is None:
-        errors.append(f"{where}, owner_could_merge is missing: hold is true, so could the owner still reasonably merge, true or false?")
-    elif hold and kind == "test":
-        errors.append(f"{where}: a missing test never holds the merge, so hold is false. When the code is wrong today, that is a bug.")
-    elif not hold and x.get("owner_could_merge") is False:
-        errors.append(f"{where}: hold is false, but owner_could_merge says the owner could not merge. Answer the questions again.")
-    elif not hold and x.get("worth_fixing") is None:
-        errors.append(f"{where}, worth_fixing is missing: hold is false, so is it worth fixing in this change, true or false?")
+        errors.append(f"{where}, who is missing: one sentence on what someone does, and what happens to them because of this.")
+    if not rule:
+        errors.append(f"{where}, rule is missing: name what decided in Severity And Score, {JUDGED['rule?'].say}. "
+                      "When a Note line decided, it is no problem: list it under notes.")
+    elif (rule == "missing test") != (kind == "test"):
+        errors.append(f'{where}: "missing test" is the rule of every problem of the kind test, and of no other. When the code is wrong today, that is a bug.')
+    elif rule == "developer text" and kind != "other":
+        errors.append(f'{where}: "developer text" is only for the kind other.')
+    elif rule == "possible key" and not x.get("key"):
+        errors.append(f'{where}: "possible key" is only for a value that may be a real key or password, with key true.')
+    elif x.get("key") and rule not in KEY_RULES:
+        errors.append(f"{where}: the rule of a key is {one_of(*KEY_RULES).say}.")
     return len(errors) == was
 
 
@@ -274,11 +278,10 @@ def check_verdict(errors: list[str], c: dict, p: dict, s: dict) -> None:
     if c.get("rows"):
         check_rows(errors, where, c["rows"], p["kind"])
     check_diff(errors, where, c.get("diff"), c.get("path") or p.get("path"))
-    if moves(c, p) and check_answers(errors, where, c, p["kind"]):
-        new = level(c)
-        if new == "Note":
-            errors.append(f"{where}: your answers say nobody is really worse off, so now is dropped, with why. List it under notes when it is worth a line.")
-        elif LEVELS.index(new.lower()) > LEVELS.index(p["severity"].lower()) and not c.get("why"):
+    # a problem that version 0.5.3 or an older one listed does not say whether it is a key
+    is_key = p["key"] if "key" in p else p["kind"] == "bug" and c.get("rule") == "possible key"
+    if moves(c, p) and check_answers(errors, where, c | {"key": is_key}, p["kind"]):
+        if LEVELS.index(level(c).lower()) > LEVELS.index(p["severity"].lower()) and not c.get("why"):
             errors.append(f"{where}: a lower severity needs why, shown to the people who read the comment.")
 
 
@@ -288,8 +291,8 @@ def no_value(errors: list[str], where: str, x: dict, s: dict) -> None:
 
 
 def moves(c: dict, p: dict) -> bool:
-    """A verdict that answers the severity questions again, on a problem whose level they decide."""
-    return c.get("hold") is not None and c["now"] in OPEN_WORDS and p["kind"] not in ("secret", "steering")
+    """A verdict that names a rule again, on a problem whose level the rule decides."""
+    return bool(c.get("rule")) and c["now"] in OPEN_WORDS and p["kind"] not in ("secret", "steering")
 
 
 def proved(p: dict) -> bool:
@@ -373,13 +376,13 @@ def check_findings(d: dict, s: dict) -> list[str]:
                 e.append(f"{where}, title is missing.")
             if p["kind"] == "secret" and p.get("lines") and p.get("path") not in s["secret_files"]:
                 e.append(f"{where}: secret is for a whole file that holds secrets. A key or password written in another file is a bug, without its value: "
-                         "key is true, hold is true, and owner_could_merge is false when it works, true when it only may be real.")
-            if p.get("key") and not (p["kind"] == "bug" and p.get("path") and p.get("lines") and p.get("hold")):
-                e.append(f"{where}: a key is a bug with path, lines and hold true.")
+                         "key is true, and rule is \"lasting harm\" when it works, \"possible key\" when it only may be real.")
+            if p.get("key") and not (p["kind"] == "bug" and p.get("path") and p.get("lines")):
+                e.append(f"{where}: a key is a bug with path and lines.")
             elif p.get("key"):
                 no_value(e, where, p, s)
-            if p["kind"] not in ("secret", "steering") and check_answers(e, where, p, p["kind"]) and level(p) == "Note":
-                e.append(f"{where}: your answers say nobody is really worse off, so list it under notes.")
+            if p["kind"] not in ("secret", "steering"):
+                check_answers(e, where, p, p["kind"])
             check_rows(e, where, p.get("rows") or {}, p["kind"])
             check_diff(e, where, p.get("diff"), p.get("path"))
             if not p.get("path") and (p["kind"] == "secret" or not p.get("place")):

@@ -2,6 +2,14 @@
 
 User-visible changes by version, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-30
+
+### Changed
+
+- `pr-critic`: the four levels have new rules, and each level now follows from one named reason. Critical is harm that undoing the merge would not repair, or a change that does not work at all. Important means that people cannot do something, or are not told that something is wrong. Minor is anything else the change makes worse. Expect more Important problems and fewer Notes.
+- `pr-critic`: a missing test is Minor when a mistake there could go unnoticed, and a Note when somebody would see it at once.
+- `pr-critic`: a comment that a fix adds during the run no longer excuses a problem as wanted.
+
 ## [0.5.3] - 2026-12-29
 
 ### Changed
@@ -154,6 +162,7 @@ User-visible changes by version, newest first. The format follows [Keep a Change
 - A test suite for `tidy-commits`, run in CI on Linux, macOS and Windows.
 - Repository layout: the `skills/` folder, the Claude Code plugin and marketplace files, install instructions for both routes, and CI validation of the plugin files.
 
+[0.6.0]: https://github.com/specialone0007/skills/releases/tag/v0.6.0
 [0.5.3]: https://github.com/specialone0007/skills/releases/tag/v0.5.3
 [0.5.2]: https://github.com/specialone0007/skills/releases/tag/v0.5.2
 [0.5.1]: https://github.com/specialone0007/skills/releases/tag/v0.5.1

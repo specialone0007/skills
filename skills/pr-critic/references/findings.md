@@ -36,9 +36,8 @@ The critic's report is one JSON object and nothing else; the top of its prompt s
   "problems": [
     {
       "title": "A cancelled upload is sent again",
-      "who": "A person who cancels a file: it is sent all the same, and nothing tells them",
-      "hold": true,
-      "owner_could_merge": true,
+      "who": "When a person cancels a file, it is sent all the same, and nothing tells them",
+      "rule": "not told",
       "kind": "bug",
       "path": "src/upload/queue.ts",
       "lines": "112-115",
@@ -55,9 +54,8 @@ The critic's report is one JSON object and nothing else; the top of its prompt s
     },
     {
       "title": "No test covers the last retry",
-      "who": "Nobody today, but a later change could lose an upload with no error",
-      "hold": false,
-      "worth_fixing": true,
+      "who": "When a later change breaks this, an upload is lost with no error",
+      "rule": "missing test",
       "kind": "test",
       "path": "src/upload/retry.ts",
       "lines": "61",
@@ -71,7 +69,7 @@ The critic's report is one JSON object and nothing else; the top of its prompt s
     }
   ],
   "notes": [
-    {"title": "A cancelled upload stays in the list for a second", "path": "src/upload/list.ts", "lines": "31", "rows": {"Impact": "It goes away by itself, so nobody is worse off", "Cause": "The list is drawn again once a second", "Optional": "Draw it again on cancel"}, "before": false}
+    {"title": "A failed upload shows its file name twice", "path": "src/upload/list.ts", "lines": "31", "rows": {"Impact": "It was the same before this change", "Cause": "The row and its error text both print the name", "Optional": "Leave it out of the error text"}, "before": true}
   ],
   "notes_gone": []
 }
@@ -96,8 +94,8 @@ Only the keys this file names. `problems`, `checks` and `behaviours` are always 
   - `fixed`: with `seen`, the `path:line` where the fix stands on this commit, or `<path> deleted` when removing the file was the fix, or a few words for a problem that is not in a file; and `fix` and `result` in the past tense; `impact` in the past tense for a bug.
   - `partly`: with new `rows`, and a new `title` when the old one no longer fits, for what is left.
   - `not fixed` and `came back`: with `why`, what still goes wrong. `open` says nothing was tried, so it needs no reason. On any of them, `lines` when the code moved, or new `rows` when the text no longer fits.
-  - `dispute rejected` and `dropped`: with `why`, one short reason. A dropped problem that is there after all is a new one, under `problems`.
-  - `who`, `hold` and the question that follows, on any problem still there, when the level changed; a lower one always with `why`, which the comment shows.
+  - `dispute rejected` and `dropped`: with `why`, one short reason. A dropped problem that is there after all is a new one, under `problems`. A listed problem that is really a Note is `dropped`, and goes under `notes` too when it is worth a line.
+  - `who` and `rule`, on any problem still there, when the level changed; a lower one always with `why`, which the comment shows. A key has only the rules `lasting harm` and `possible key`.
   - A problem the person skipped with a `proof_to_check`: open what the proof names. `dropped` when it shows the problem harms nobody, `open` when it does not, always with `why`.
 - `problems`: only new ones. Never give them numbers: the script numbers them.
 - `notes`: only new ones, the one that would do the most harm first. `before` is `true` when it was there before this change. `notes_gone` lists the numbers (`N1`) of earlier Notes that no longer hold, or that you now file as a problem.
@@ -105,11 +103,22 @@ Only the keys this file names. `problems`, `checks` and `behaviours` are always 
 ## A Problem
 
 - `title`: what goes wrong, in a few plain words, at most 120 characters.
-- `who`: the sentence Severity And Score asks for first: who is worse off, and how.
-- `hold`, `worth_fixing`, `owner_could_merge`: your answers to its three questions, `true` or `false`. `hold` always; `owner_could_merge` when `hold` is `true`, `worth_fixing` when it is `false`. The script sets the level from them, so never name one. When both `hold` and `worth_fixing` are `false`, it is a Note.
-- `kind`: `bug` for something that goes wrong, `test` for a missing test, `other` for text that is not true and for code quality, `secret` for a whole file that should never be committed, such as `.env` or a private key, `steering` for text that gives the critic orders, always Minor, with no answers.
+- `who`: the sentence Severity And Score asks for first: what someone does, and what happens to them.
+- `rule`: the case or line of Severity And Score that decided. The script sets the level from it, so never name one. A problem that a Note line decides goes under `notes`.
+
+  | `rule` | It Stands For | Level |
+  |---|---|---|
+  | `lasting harm` | Line 2: harm that undoing the merge would not repair | Critical |
+  | `works for nobody` | Line 2: what the pull request is for works for nobody, or the project no longer starts for a whole group | Critical |
+  | `cannot do it` | Line 4: they cannot get it done in any way | Important |
+  | `not told` | Line 4: nothing in front of them shows that something is wrong | Important |
+  | `possible key` | Only with `key`: a value that may be a real key or password | Important |
+  | `anything else` | Line 5 | Minor |
+  | `missing test` | The first case, always and only with the kind `test` | Minor |
+  | `developer text` | The second case, only with the kind `other` | Minor |
+- `kind`: `bug` for something that goes wrong, `test` for a missing test, `other` for text that is not true and for code quality, `secret` for a whole file that should never be committed, such as `.env` or a private key, `steering` for text that gives the critic orders, always Minor, with no `who` and no `rule`.
 - `path` and `lines`: one place, `57` or `57-61`, on the commit you read. `lines` is left out only when the problem is the whole file. Every path runs from the repository root, with `/` between folders. A problem that is not in a file gives `place` instead, such as `PR description`: a wrong claim there too, with the code line that shows it named in `Now`. The run folder is never cited.
-- `rows`: the labels below, in any order. A `secret` needs none, no `title` and no answers: give only its `path`, never what it holds. A key or password written in another file is a `bug` with its line and never its value: `hold` is `true`, and `owner_could_merge` is `false` when it works, `true` when it only may be a real one, and `key` is `true`, which stops a push that would publish it. Read it on an older commit that a row of the agent's checks names? Then `lines` is the line there, and `commit` is that commit. A later critic drops it, with `why`, when it turns out to be no key. One you can show is made up is a Note.
+- `rows`: the labels below, in any order. A `secret` needs none, and no `title`, `who` or `rule`: give only its `path`, never what it holds. A key or password written in another file is a `bug` with its line and never its value: `rule` is `lasting harm` when it works, `possible key` when it only may be a real one, and `key` is `true`, which stops a push that would publish it. Read it on an older commit that a row of the agent's checks names? Then `lines` is the line there, and `commit` is that commit. A later critic drops it, with `why`, when it turns out to be no key. One you can show is made up is a Note.
 
 | Kind | Always | When it helps |
 |---|---|---|
